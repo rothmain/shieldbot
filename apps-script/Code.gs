@@ -432,6 +432,13 @@ function evaluateCode_(studentCode, expectedCode, unitTitle) {
 // ---------- images ----------
 /** Run once (and again if you add images): maps image file names in the images folder to Drive file IDs. */
 function indexImages() {
+  const folderId = String(cfg('IMAGES_FOLDER_ID') || '').trim();
+  if (!folderId) {
+    say_('IMAGES_FOLDER_ID is not set.\n\nOpen the images folder in Drive and copy the ID from its address ' +
+         '(the part after /folders/). Then in Extensions > Apps Script > Project Settings > Script Properties, ' +
+         'add IMAGES_FOLDER_ID with that ID and run this again.');
+    return;
+  }
   const map = {};
   (function walk(folder) {
     const files = folder.getFiles();
@@ -441,7 +448,7 @@ function indexImages() {
     }
     const subs = folder.getFolders();
     while (subs.hasNext()) walk(subs.next());
-  })(DriveApp.getFolderById(cfg('IMAGES_FOLDER_ID')));
+  })(DriveApp.getFolderById(folderId));
   PropertiesService.getScriptProperties().setProperty('IMAGE_MAP', JSON.stringify(map));
 
   // Report any lesson images that weren't found.
