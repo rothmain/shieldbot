@@ -35,7 +35,8 @@ function cfg(key) {
 function setup() {
   const props = PropertiesService.getScriptProperties();
   Object.keys(DEFAULTS).forEach(k => {
-    if (props.getProperty(k) === null) props.setProperty(k, DEFAULTS[k]);
+    // Empty values are left out: the Script Properties screen won't save a blank value.
+    if (props.getProperty(k) === null && DEFAULTS[k] !== '') props.setProperty(k, DEFAULTS[k]);
   });
   if (!props.getProperty('COURSE_SHEET_ID')) {
     props.setProperty('COURSE_SHEET_ID', SpreadsheetApp.getActive().getId());
@@ -432,7 +433,9 @@ function evaluateCode_(studentCode, expectedCode, unitTitle) {
 // ---------- images ----------
 /** Run once (and again if you add images): maps image file names in the images folder to Drive file IDs. */
 function indexImages() {
-  const folderId = String(cfg('IMAGES_FOLDER_ID') || '').trim();
+  // Accept either the bare ID or the whole folder link.
+  const raw = String(cfg('IMAGES_FOLDER_ID') || '').trim();
+  const folderId = (raw.match(/folders\/([\w-]+)/) || [null, raw])[1];
   if (!folderId) {
     say_('IMAGES_FOLDER_ID is not set.\n\nOpen the images folder in Drive and copy the ID from its address ' +
          '(the part after /folders/). Then in Extensions > Apps Script > Project Settings > Script Properties, ' +
