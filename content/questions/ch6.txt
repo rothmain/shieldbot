@@ -1,0 +1,40 @@
+38|What does a transistor regulate?|The amount of current that passes through two of its terminals|The colour of light|The robot's speed directly|The battery voltage|A|A transistor is like a valve for current between two terminals, controlled by the third.
+38|What controls the current through a phototransistor?|Light shining on its base|A servo signal|Temperature only|A capacitor|A|In a phototransistor, the brightness on the base controls the current.
+38|How do you identify the phototransistor's emitter?|Shorter lead, next to the flat spot on the case|Longer lead|The red lead|The middle lead|A|The shorter pin by the flat spot is the emitter; the longer pin is the collector.
+38|Which wavelength is the kit's phototransistor most sensitive to?|About 850 nm, in the infrared range|About 450 nm (blue)|About 550 nm (green)|Ultraviolet|A|It is most sensitive to 850 nm infrared light.
+38|Why avoid direct sunlight and halogen lights in this chapter?|They flood the phototransistors with too much infrared light|They are too dim|They damage the servos|They confuse the whiskers|A|These sources emit lots of infrared and swamp the sensors.
+38|Which is a real-world use of light sensors mentioned in the chapter?|Turning on streetlights at night|Measuring wheel speed|Detecting sound|Charging batteries|A|Examples include activating streetlights, finding fabric edges and timing photos or watering.
+39|In the bright light detector, what happens to the voltage at A3 as light gets brighter?|It increases|It decreases|It stays the same|It becomes negative|A|More light lets more current through the resistor, so VA3 rises.
+39|What resolution does each Arduino analog input have?|10 bits (0 to 1023)|8 bits (0 to 255)|16 bits|1 bit|A|10-bit resolution gives 1024 levels from 0 to 1023.
+39|How does the volts function convert an analogRead value to volts?|Multiply by 5.0 and divide by 1024.0|Divide by 5|Multiply by 1024|Add 5|A|Each level is 5/1024 of a volt.
+39|What does Ohm's Law state?|V = I × R|V = I ÷ R|I = V × R|R = V × I|A|Voltage across a resistor equals current times resistance.
+39|How do you make the bright light circuit MORE sensitive to light?|Use a larger resistor|Use a smaller resistor|Remove the resistor|Use a shorter wire|A|A larger resistor gives a bigger voltage for the same current, so less light is needed.
+39|What is the difference between a binary sensor and an analog sensor?|A binary sensor has two states; an analog sensor gives a continuous range of values|There is no difference|Analog sensors only work in the dark|Binary sensors measure light levels|A|Whiskers are binary; the phototransistor circuit gives a continuous range.
+40|What does a capacitor do?|Stores charge, like a tiny rechargeable battery|Emits light|Resists all current|Detects touch|A|For these activities, think of capacitors as tiny batteries.
+40|What value is a capacitor stamped 104?|0.1 µF (100,000 pF)|104 µF|10.4 pF|1 F|A|10 with four zeros is 100,000 pF, which is 0.1 µF.
+40|In the charge transfer circuit, what do LOWER rcTime numbers mean?|Brighter light|Darker shade|A broken circuit|Slower servos|A|More light means faster decay, so a smaller time.
+40|Why does rcTime return a long?|Decay times in low light can be too large for an int|long is faster|It returns negative numbers only|It stores decimals|A|In dim light, the time can exceed what int or word can store.
+40|What is the voltage threshold rcTime waits for the decay to pass below?|About 2.1 V|5 V|0 V|3.5 V|A|The sketch waits for the voltage to decay below the Arduino's 2.1 V threshold.
+40|What does it mean that the phototransistor and capacitor are connected in parallel?|Each of their leads connects to common terminals (nodes)|They are end to end|They are on separate boards|One is upside down|A|Parallel components share the same two nodes.
+41|Why is if(tLeft > 2500) not good for navigation?|A fixed number won't adapt to rooms with different light levels|It's a syntax error|tLeft is always zero|It runs too slowly|A|What matters is the difference between the sensors, not a fixed light level.
+41|What does ndShade = tRight / (tLeft + tRight) − 0.5 give when both sensors see equal light?|0|0.5|1|−0.5|A|Equal values give 0.5 − 0.5 = 0.
+41|What does a positive ndShade value mean?|More shade over the right sensor|More shade over the left sensor|Equal light|The sensors are broken|A|Values toward +0.5 mean darker shade over the right sensor.
+41|What range does the zero-justified normalized differential measurement use?|−0.5 to +0.5|0 to 1023|0 to 1|−200 to 200|A|Subtracting 0.5 shifts the 0 to 1 range to −0.5 to +0.5.
+41|If you shade both sensors equally, what should happen to ndShade?|It stays close to zero|It goes to +0.5|It goes to −0.5|It doubles|A|It only shows a difference between the sensors, not the overall level.
+41|In LightSensorDisplay, why is ndShade multiplied by 40 and 20 added?|To position the asterisk between 0 and 40 spaces|To convert to volts|To set the servo speed|To slow the loop|A|(−0.5×40)+20 = 0, (0×40)+20 = 20, (0.5×40)+20 = 40.
+42|How does the light-roaming routine move toward light?|It turns away from shade|It drives straight until it hits something|It spins in place|It follows a line|A|It slows the wheel on the side opposite the shade to turn away from it.
+42|With ndShade = 0.125, what is speedLeft = int(200.0 − (ndShade × 1000.0))?|75|125|200|325|A|200 − 125 = 75.
+42|What does constrain(speedLeft, −200, 200) do?|Keeps speedLeft within −200 to 200|Sets speedLeft to 200|Reverses speedLeft|Prints speedLeft|A|constrain sets upper and lower limits on a value.
+42|Why convert the result back to int?|The maneuver function needs an int value|ints are more accurate|Floats can't be negative|To save time|A|The custom maneuver function takes int parameters.
+42|With shade on the right, which wheel slows down?|The left wheel|The right wheel|Both|Neither|A|Slowing the left wheel turns the robot away from the shade on its right.
+42|Why print values before driving with them?|To check the navigation decisions are right before the robot moves|Printing makes it faster|The servos need it|It's required by constrain|A|Testing with the Serial Monitor first is good practice.
+43|What changes turn LightSeekingDisplay into LightSeekingShieldBot?|Remove the prints, add servo code and the maneuver function, and call maneuver from loop|Add whiskers|Change the resistors|Remove the rcTime function|A|Those four changes make it act on its decisions.
+43|How do you make the robot more sensitive to light?|Change 1000 to a larger value in the speed calculations|Change 1000 to a smaller value|Remove constrain|Use a larger capacitor only|A|A larger multiplier makes it react more strongly.
+43|How can you make the robot follow shade instead of light?|Add ndShade = −ndShade before the if...else|Unplug one sensor|Reverse the servos|Increase the delay|A|Flipping the sign of ndShade reverses the decision.
+43|How could the robot stop under a bright light or in a dark cubby?|Add tLeft and tRight and compare the total with a very low or very high threshold|Compare ndShade to 0|Use only one sensor|Remove the delay|A|The total tells you the overall light level.
+44|Which colour would the phototransistor be more sensitive to: red or green?|Red|Green|Both equally|Neither|A|Red has a longer wavelength, closer to the 850 nm infrared peak.
+44|If a capacitor's stored charge decreases, what happens to the voltage at its terminals?|It decreases|It increases|It stays the same|It reverses|A|Less charge means lower voltage.
+44|Using V = I × R with I = 1 mA and R = 2 kΩ, what is VA3?|2 V|0.5 V|20 V|1 V|A|0.001 A × 2000 Ω = 2 V.
+44|What is a capacitor stamped 105?|1 µF|105 pF|10.5 µF|0.1 µF|A|10 with five zeros is 1,000,000 pF, which is 1 µF.
+44|What would ndShade be if both sides measure 1001?|0|0.5|1|1001|A|1001 / 2002 = 0.5, then subtract 0.5 to get 0.
+44|What happens when the voltage on an input pin is above the threshold?|digitalRead returns 1 (HIGH)|digitalRead returns 0|The pin becomes an output|The Arduino resets|A|Above the threshold reads high (1); below reads low (0).

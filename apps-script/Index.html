@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+<style>
+  :root { --ink:#1b2430; --muted:#5b6673; --line:#dde3ea; --bg:#f6f8fa; --brand:#0f5c8c; --ok:#1d7a46; --warn:#b4541a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.55 system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:var(--brand); color:#fff; padding:14px 20px; display:flex; align-items:center; gap:14px; }
+  header h1 { font-size:20px; margin:0; letter-spacing:.3px; }
+  header .who { margin-left:auto; font-size:13px; opacity:.85; }
+  main { max-width:920px; margin:0 auto; padding:20px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:16px; }
+  .chapter h2 { font-size:18px; margin:0 0 4px; }
+  .chapter p { margin:0 0 10px; color:var(--muted); font-size:14px; }
+  .unit { display:flex; align-items:center; gap:10px; padding:10px 8px; border-top:1px solid var(--line); cursor:pointer; }
+  .unit:hover { background:#f1f5f9; }
+  .unit.locked { color:#9aa4ae; cursor:not-allowed; }
+  .unit .badges { margin-left:auto; display:flex; gap:6px; font-size:12px; }
+  .pill { border-radius:99px; padding:2px 9px; border:1px solid var(--line); white-space:nowrap; }
+  .pill.ok { background:#e7f5ec; border-color:#bfe3cc; color:var(--ok); }
+  .pill.todo { background:#fff4ec; border-color:#f3d2bb; color:var(--warn); }
+  .tabs { display:flex; gap:6px; margin:6px 0 14px; }
+  .tabs button { border:1px solid var(--line); background:#fff; padding:8px 14px; border-radius:8px; cursor:pointer; font-size:15px; }
+  .tabs button.on { background:var(--brand); color:#fff; border-color:var(--brand); }
+  .back { background:none; border:none; color:var(--brand); cursor:pointer; font-size:15px; padding:0; margin-bottom:8px; }
+  .lesson img { max-width:100%; height:auto; border-radius:6px; }
+  .lesson pre, .feedback pre { background:#0f1720; color:#e6edf3; padding:12px 14px; border-radius:8px; overflow:auto; font-size:14px; }
+  .lesson code { font-family: ui-monospace, Consolas, monospace; }
+  .lesson table { border-collapse:collapse; } .lesson td, .lesson th { border:1px solid var(--line); padding:4px 8px; }
+  .q { padding:12px 0; border-top:1px solid var(--line); }
+  .q .text { font-weight:600; margin-bottom:6px; }
+  .q label { display:block; padding:4px 6px; border-radius:6px; cursor:pointer; }
+  .q label.right { background:#e7f5ec; } .q label.wrong { background:#fdecec; }
+  .q .exp { font-size:14px; color:var(--muted); margin-top:6px; }
+  textarea { width:100%; min-height:320px; font:14px/1.45 ui-monospace, Consolas, monospace; padding:12px; border:1px solid var(--line); border-radius:8px; tab-size:2; }
+  .btn { background:var(--brand); color:#fff; border:none; border-radius:8px; padding:10px 18px; font-size:15px; cursor:pointer; }
+  .btn[disabled] { opacity:.5; cursor:wait; }
+  .banner { padding:10px 14px; border-radius:8px; margin:10px 0; }
+  .banner.ok { background:#e7f5ec; color:var(--ok); } .banner.todo { background:#fff4ec; color:var(--warn); }
+  .muted { color:var(--muted); font-size:14px; }
+  .err { color:#b42318; }
+  .tools a { display:block; padding:4px 0; }
+</style>
+</head>
+<body>
+<header><h1>Rothduino</h1><span class="who" id="who"></span></header>
+<main id="app"><p class="muted">Loading…</p></main>
+
+<script>
+const app = document.getElementById('app');
+let dash = null, unit = null, tab = 'lesson', quizStart = {}, quizResult = null;
+
+const md = s => DOMPurify.sanitize(marked.parse(s || ''));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function call(fn, ...args) {
+  return new Promise((res, rej) => google.script.run.withSuccessHandler(res).withFailureHandler(e => rej(e))[fn](...args));
+}
+function fail(e) { app.insertAdjacentHTML('afterbegin', `<div class="card err">${esc(e.message || e)}</div>`); }
+
+// ---------- dashboard ----------
+async function loadDashboard() {
+  unit = null;
+  app.innerHTML = '<p class="muted">Loading…</p>';
+  try { dash = await call('getDashboard'); } catch (e) { app.innerHTML = ''; return fail(e); }
+  document.getElementById('who').textContent = dash.role === 'student' ? '' : 'Teacher view — everything unlocked';
+  app.innerHTML = dash.chapters.map(ch => `
+    <div class="card chapter"><h2>${esc(ch.title)}</h2><p>${esc(ch.description)}</p>
+      ${ch.units.map(u => `
+        <div class="unit ${u.unlocked ? '' : 'locked'}" data-id="${u.id}">
+          <span>${u.unlocked ? '' : '🔒 '}${esc(u.title)}</span>
+          <span class="badges">
+            ${u.questionCount ? `<span class="pill ${u.quizDone ? 'ok' : 'todo'}">Quiz ${u.score === null ? '—' : u.score + '%'}</span>` : ''}
+            ${u.requiresCode ? `<span class="pill ${u.codeDone ? 'ok' : 'todo'}">Code ${u.codeDone ? '✓' : '—'}</span>` : ''}
+          </span>
+        </div>`).join('')}
+    </div>`).join('') +
+    (dash.tools.length ? `<div class="card tools"><h2>Online tools</h2>${dash.tools.map(t =>
+      `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.title)}</a><span class="muted">${esc(t.description)}</span>`).join('')}</div>` : '') +
+    (dash.credit ? `<p class="muted credit">${esc(dash.credit)}</p>` : '');
+  app.querySelectorAll('.unit:not(.locked)').forEach(el => el.onclick = () => openUnit(Number(el.dataset.id)));
+}
+
+// ---------- unit ----------
+async function openUnit(id, keepTab) {
+  app.innerHTML = '<p class="muted">Loading activity…</p>';
+  try { unit = await call('getUnit', id); } catch (e) { app.innerHTML = ''; fail(e); return loadDashboard(); }
+  if (!keepTab) tab = 'lesson';
+  quizResult = null;
+  renderUnit();
+  window.scrollTo(0, 0);
+}
+
+function renderUnit() {
+  const tabs = [['lesson', 'Lesson']];
+  if (unit.questions.length) tabs.push(['quiz', 'Quiz']);
+  if (unit.requiresCode) tabs.push(['code', 'Code check']);
+  app.innerHTML = `
+    <button class="back" id="back">← All activities</button>
+    <div class="card"><h2 style="margin:0">${esc(unit.title)}</h2>
+      <div class="tabs">${tabs.map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <div id="pane"></div></div>`;
+  document.getElementById('back').onclick = loadDashboard;
+  app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; renderUnit(); });
+  ({ lesson: renderLesson, quiz: renderQuiz, code: renderCode })[tab]();
+}
+
+function renderLesson() {
+  document.getElementById('pane').innerHTML = `<div class="lesson">${md(unit.content)}</div>`;
+}
+
+function renderQuiz() {
+  const pane = document.getElementById('pane');
+  const r = quizResult;
+  const byId = r ? Object.fromEntries(r.results.map(x => [x.id, x])) : {};
+  pane.innerHTML = `
+    ${unit.score !== null && !r ? `<div class="banner ${unit.score >= unit.passPercent ? 'ok' : 'todo'}">Your last score: ${unit.score}% (you need ${unit.passPercent}% to move on)</div>` : ''}
+    ${r ? `<div class="banner ${r.passed ? 'ok' : 'todo'}">You scored ${r.score}%. ${r.passed ? 'Nice work — quiz passed.' : `You need ${unit.passPercent}% to move forward. Read the explanations, then try again.`}</div>` : ''}
+    <form id="quiz">${unit.questions.map((q, i) => {
+      const res = byId[q.id];
+      return `<div class="q"><div class="text">${i + 1}. ${esc(q.text)}</div>
+        ${['A', 'B', 'C', 'D'].filter(k => q.options[k] !== '' && q.options[k] !== null).map(k => {
+          let cls = '';
+          if (res) cls = k === res.correct ? 'right' : (k === res.selected ? 'wrong' : '');
+          return `<label class="${cls}"><input type="radio" name="${q.id}" value="${k}" ${res ? 'disabled' : ''} ${res && res.selected === k ? 'checked' : ''}> ${k}. ${esc(q.options[k])}</label>`;
+        }).join('')}
+        ${res && !res.isCorrect && res.explanation ? `<div class="exp">${esc(res.explanation)}</div>` : ''}
+      </div>`;
+    }).join('')}</form>
+    <p>${r ? '<button class="btn" id="retake">Retake quiz</button>' : '<button class="btn" id="submitQuiz">Submit answers</button>'}</p>`;
+  if (r) { document.getElementById('retake').onclick = () => { quizResult = null; quizStart = {}; renderQuiz(); }; return; }
+  const t0 = Date.now();
+  pane.querySelectorAll('input[type=radio]').forEach(inp => inp.onchange = () => { if (!quizStart[inp.name]) quizStart[inp.name] = Math.round((Date.now() - t0) / 1000); });
+  document.getElementById('submitQuiz').onclick = async () => {
+    const answers = {};
+    new FormData(document.getElementById('quiz')).forEach((v, k) => answers[k] = v);
+    const missing = unit.questions.length - Object.keys(answers).length;
+    if (missing && !confirm(`${missing} question(s) unanswered. Submit anyway?`)) return;
+    const btn = document.getElementById('submitQuiz'); btn.disabled = true; btn.textContent = 'Marking…';
+    try {
+      quizResult = await call('submitQuiz', unit.id, answers, quizStart);
+      unit.score = quizResult.score;
+      renderQuiz(); window.scrollTo(0, 0);
+    } catch (e) { btn.disabled = false; btn.textContent = 'Submit answers'; fail(e); }
+  };
+}
+
+function renderCode() {
+  const c = unit.code;
+  const pane = document.getElementById('pane');
+  pane.innerHTML = `
+    <p class="muted">Paste your complete, working sketch. Only your code is sent to the AI checker. Comments are removed first, so don't worry about your name being in them.</p>
+    ${c ? `<div class="banner ${c.verified ? 'ok' : 'todo'}">${c.verified ? '✅ Code verified' : '📝 Not verified yet'} · ${c.tries} ${c.tries == 1 ? 'try' : 'tries'}</div>` : ''}
+    <textarea id="code" spellcheck="false" placeholder="void setup() {&#10;  ...&#10;}">${esc(c ? c.code : '')}</textarea>
+    <p><button class="btn" id="check">Check my code</button></p>
+    <div class="feedback" id="fb">${c && c.feedback ? md(c.feedback) : ''}</div>`;
+  const ta = document.getElementById('code');
+  ta.onkeydown = e => { if (e.key === 'Tab') { e.preventDefault(); const s = ta.selectionStart; ta.setRangeText('  ', s, ta.selectionEnd, 'end'); } };
+  document.getElementById('check').onclick = async () => {
+    const btn = document.getElementById('check'); btn.disabled = true; btn.textContent = 'Checking… (about 10–20 seconds)';
+    try {
+      const r = await call('submitCode', unit.id, ta.value);
+      unit.code = { code: ta.value, verified: r.verified || (c && c.verified), feedback: r.feedback, tries: (c ? Number(c.tries) : 0) + 1 };
+      renderCode();
+    } catch (e) { btn.disabled = false; btn.textContent = 'Check my code'; fail(e); }
+  };
+}
+
+loadDashboard();
+</script>
+</body>
+</html>

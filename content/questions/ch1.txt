@@ -1,0 +1,54 @@
+0|What is the "brain" of the BOE Shield-Bot?|The Board of Education Shield|The Arduino Uno module|The servo motors|The battery pack|B|The Arduino Uno plugs in underneath the BOE Shield and is the programmable brain that runs your sketches.
+0|Which of these is NOT one of the four essential robotic tasks listed in the introduction?|Monitor sensors to detect the world around it|Make decisions based on what it senses|Recharge its own batteries|Control its motion|C|The four tasks are monitoring sensors, making decisions, controlling motion and exchanging information with the roboticist.
+0|How many AA batteries power the Shield-Bot chassis?|4|5|6|8|B|The chassis uses 5 AA batteries for its power supply.
+0|What are Arduino programs called?|Scripts|Sketches|Apps|Macros|B|Arduino programs are called sketches.
+0|What is the colour code for a 220 Ω resistor?|Red, red, brown|Yellow, violet, brown|Brown, black, orange|Red, black, red|A|220 Ω is red (2), red (2), brown (one zero).
+0|Which Arduino module is the preferred brain for the Shield-Bot?|Arduino Mega|Arduino Duemilanove|Arduino Uno|Arduino Nano|C|The Arduino Uno is the preferred module; the Duemilanove and original Mega were also tested.
+1|Where can all of the book's example sketches be downloaded?|arduino.cc/examples|learn.parallax.com/shieldrobot|github.com/arduino|They are only printed in the book|B|The example sketches are at learn.parallax.com/shieldrobot.
+1|Why does the book suggest typing the example sketches yourself?|The downloads contain errors|You will develop your programming skills faster|The IDE cannot open downloaded files|It is required to compile them|B|Typing them in yourself builds your programming skills faster.
+1|Which statement about the Arduino IDE is true?|It only works in a web browser|You must be online to use it|It installs on Windows, Mac or Linux and works offline|It cannot upload sketches to an Uno|C|The Arduino IDE installs on your computer and does not need an internet connection.
+1|What cable connects the Arduino Uno to your computer?|USB A to B|USB-C to USB-C|HDMI|Serial DB9|A|The Uno connects with a USB A to B cable.
+1|What is the last step of getting started with the Arduino IDE?|Building the chassis|Loading a sample sketch to confirm the programming connection|Calibrating the servos|Installing a browser plug-in|B|You finish by connecting the Uno and successfully loading a sample sketch to confirm the connection.
+1|What does codebender : edu require that the Arduino IDE does not?|A USB cable|Being online and a browser plug-in|A Mac computer|An Arduino Mega|B|codebender : edu is browser-based: you must be online and install a browser plug-in and drivers.
+2|How many times does code inside the setup function run?|Once, at the beginning of the sketch|Over and over forever|Once every second|Only when a button is pressed|A|The Arduino runs the statements in setup once, at the start of the sketch.
+2|What does Serial.begin(9600) do?|Waits 9600 milliseconds|Prints the number 9600|Gets the Arduino ready to exchange messages at 9600 bits per second|Sets pin 9600 as an output|C|9600 is the baud rate: 9600 bits per second between the Arduino and the Serial Monitor.
+2|What does delay(1000) do?|Waits 1000 seconds|Waits 1 second|Repeats the loop 1000 times|Sends 1000 characters|B|delay takes milliseconds; 1000 ms is 1 second.
+2|What is the difference between Serial.print and Serial.println?|println prints faster|println adds a new line after the message|print only works with numbers|There is no difference|B|println means "print line"; each message starts on a new line.
+2|In the function definition void setup(), what does void mean?|The function is empty|The function returns no value|The function runs forever|The function has an error|B|void is the return type; it means the function doesn't return a value.
+2|What happens to anything written to the right of // on a line?|It is printed to the Serial Monitor|It is a comment for programmers and is ignored by the compiler|It runs only once|It causes a compile error|B|// starts a comment, which is for people to read, not for the compiler.
+3|Which variable type would you use to store the value 'm'?|int|char|float|bool|B|char stores characters.
+3|What range of values can an int store on the Arduino?|0 to 255|-32,768 to 32,767|-2,147,483,648 to 2,147,483,647|Any decimal value|B|An int stores integers from -32,768 to 32,767.
+3|Which type should hold the result of sqrt(2.0)?|int|char|float|byte|C|float can hold decimal values like 1.41.
+3|What number does the Arduino actually store for char c = 'm'?|13|77|109|255|C|The ASCII code for 'm' is 109.
+3|What is a local variable?|A variable declared outside any function|A variable that only the function declaring it can see and use|A variable that never changes|A variable stored on the computer|B|Local variables are declared inside a function block and only that function can use them.
+3|Where should you declare a variable so both setup and loop can use it?|Inside setup|Inside loop|Outside of any function, before setup|Inside a comment|C|Declaring it outside any function makes it a global variable.
+4|What does the % (modulus) operator give you?|The percentage of a number|The remainder of a division|The square of a number|The average of two numbers|B|Modulus gives the remainder of a division calculation.
+4|SimpleMath adds 89 and 42. What does it display?|a + b = 131|a + b = 8942|a + b = 47|a + b = 89|A|89 + 42 = 131.
+4|Which type is best for values that are always 0 to 255?|byte|int|long|float|A|Use byte for unsigned values from 0 to 255; it saves memory.
+4|You need to store 80,000,000. Which type should you use?|int|byte|long|char|C|long stores -2,147,483,648 to 2,147,483,647; an int is too small.
+4|In the Circumference sketch, why should you write 2.0 instead of 2?|2 is not allowed in C|So every value in the calculation is floating point|2.0 runs faster|To make the answer an integer|B|Using decimal points keeps all values floating point so the result is calculated correctly.
+4|What is PI in an Arduino sketch?|A variable you must declare|A built-in constant for about 3.14159|A function that draws circles|A pin number|B|PI is a built-in constant: a named value that doesn't change.
+5|What does an if...else statement do when its condition is false?|Stops the sketch|Runs the else code block|Runs both code blocks|Repeats the condition|B|If the condition is false, the else block runs instead.
+5|Which operator checks whether two values are equal?|=|==|!=|=>|B|== compares for equality; a single = is assignment.
+5|What does the && operator mean?|OR|AND|NOT|Equal to|B|&& means AND: both conditions must be true.
+5|When does if((a > 100) {OR} (b < 0)) run its code block?|Only when both are true|When either a > 100 or b < 0|Never|Only when a equals b|B|{OR} means OR, so either condition being true is enough.
+5|You need to handle greater than, less than, or equal. Which structure fits best?|A single if|if...else if...else|A for loop|A while loop|B|if...else if...else checks the three cases in order.
+5|In a chain of else if statements, what happens after the first true condition?|Every remaining condition is still checked|Its block runs and the rest of the chain is skipped|The sketch restarts|The else block also runs|B|Once a true condition is found, the rest of the chain is passed by.
+6|What is a for loop typically used for?|Repeating code a certain number of times|Making a decision|Storing text|Waiting for a sensor forever|A|A for loop repeats a block a set number of times.
+6|In for(int i = 1; i <= 10; i++), what is i <= 10?|The initialization|The condition|The increment|The code block|B|The condition is checked before each repeat; the loop continues while it's true.
+6|What does i++ do?|Adds 2 to i|Adds 1 to i|Subtracts 1 from i|Doubles i|B|i++ is shorthand for i = i + 1.
+6|What does i += 1000 do?|Sets i to 1000|Adds 1000 to i|Multiplies i by 1000|Compares i to 1000|B|+= adds the value on the right to the variable.
+6|What does while(true) do?|Never runs|Runs once|Repeats forever|Causes an error|C|true is always true, so the loop keeps repeating.
+6|i starts at 0. What does Serial.println(++i) display first?|0|1|2|Nothing|B|++ on the left adds 1 before println runs, so it displays 1.
+7|How does a block comment start and end?|// and //|/* and */|<!-- and -->|# and #|B|A block comment starts with /* and ends with */ and can span many lines.
+7|What does const int baudRate = 9600; create?|A variable that changes every loop|A named value that does not change|A new function|A comment|B|const declares a constant: a named value that stays the same.
+7|Why use named constants instead of typing the same number in many places?|They make the sketch run faster|You can change the value in one place, which avoids bugs|They are required by the compiler|They use more memory|B|Updating one constant declaration is quicker and safer than finding every copy of a number.
+7|What is self-documenting code?|Code that writes its own comments|Code with names chosen to explain what it does|Code that prints its source|Code without comments|B|Choosing clear variable and constant names helps code explain itself.
+7|Which is a good reason to document code?|Comments make the program smaller|Other people may need to understand and update it|The Arduino needs comments to run|Comments replace testing|B|Developers document code so others, and their future selves, can understand it.
+7|Where are line comments placed in CountToTenDocumented?|At the bottom of the sketch|To the right of each line of code|Only inside setup|In a separate file|B|Each line of code has a // comment to its right explaining it.
+8|What kind of numbers carry a message from the Arduino through the programming cable?|Decimal numbers|Binary numbers (ones and zeros)|Roman numerals|Fractions|B|Serial messages are sent as a series of binary ones and zeros.
+8|What variable type will the Arduino editor apply to 21.5 in your code?|int|char|float|byte|C|21.5 has a decimal point, so it is a floating-point value.
+8|Which three elements go in a for loop's parentheses?|Name, type, value|Initialization, condition, increment|Start, delay, stop|Pin, mode, state|B|A for loop has initialization, condition and increment.
+8|Which code declares a long variable named bigVal set to 80 million?|int bigVal = 80000000;|long bigVal = 80000000;|float bigVal = 80;|char bigVal = 80000000;|B|80 million is too big for an int, so use long.
+8|How can you tell if a number stored in n is even?|n / 2 == 0|n % 2 == 0|n * 2 == 0|n == 2|B|An even number has a remainder of 0 when divided by 2.
+8|Which loop counts from 21 to 39 in steps of 3?|for(int i = 21; i <= 39; i+=3)|for(int i = 21; i <= 39; i++)|for(int i = 3; i <= 39; i+=21)|while(i < 39)|A|Start at 21, keep going while i <= 39, add 3 each time.
