@@ -12,6 +12,8 @@
   header { background:var(--brand); color:#fff; padding:14px 20px; display:flex; align-items:center; gap:14px; }
   header h1 { font-size:20px; margin:0; letter-spacing:.3px; }
   header .who { margin-left:auto; font-size:13px; opacity:.85; }
+  .hbtn { background:#fff; color:var(--brand); border:none; border-radius:6px; padding:6px 12px; cursor:pointer; font-size:14px; }
+  .fbform textarea { min-height:70px; font:15px/1.4 system-ui, Arial, sans-serif; }
   main { max-width:920px; margin:0 auto; padding:20px; }
   .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:16px; }
   .chapter h2 { font-size:18px; margin:0 0 4px; }
@@ -52,7 +54,7 @@
 </style>
 </head>
 <body>
-<header><h1>Rothduino</h1><span class="who" id="who"></span></header>
+<header><h1>Rothduino</h1><span class="who" id="who"></span><button id="adminBtn" class="hbtn" style="display:none">Teacher tools</button></header>
 <main id="app"><p class="muted">Loading…</p></main>
 
 <script>
@@ -72,6 +74,8 @@ async function loadDashboard() {
   app.innerHTML = '<p class="muted">Loading…</p>';
   try { dash = await call('getDashboard'); } catch (e) { app.innerHTML = ''; return fail(e); }
   document.getElementById('who').textContent = dash.role === 'student' ? '' : 'Teacher view — everything unlocked';
+  const ab = document.getElementById('adminBtn');
+  if (dash.role !== 'student') { ab.style.display = ''; ab.onclick = () => showAdmin(); }
   app.innerHTML = dash.chapters.map(ch => `
     <div class="card chapter"><h2>${esc(ch.title)}</h2><p>${esc(ch.description)}</p>
       ${ch.units.map(u => `
@@ -115,7 +119,17 @@ function renderUnit() {
 }
 
 function renderLesson() {
-  document.getElementById('pane').innerHTML = `<div class="lesson">${md(unit.content)}</div>`;
+  document.getElementById('pane').innerHTML = `<div class="lesson">${md(unit.content)}</div>
+    <div class="fbform" style="margin-top:24px;border-top:1px solid var(--line);padding-top:12px">
+      <p class="muted">Was anything confusing, wrong or especially helpful in this activity? Tell your teacher.</p>
+      <textarea id="ufb" style="min-height:70px"></textarea>
+      <p><button class="btn" id="ufbSend">Send feedback</button> <span id="ufbMsg" class="muted"></span></p>
+    </div>`;
+  document.getElementById('ufbSend').onclick = async () => {
+    const t = document.getElementById('ufb'), m = document.getElementById('ufbMsg');
+    try { await call('submitUnitFeedback', unit.id, t.value); t.value = ''; m.textContent = 'Thanks! Sent to your teacher.'; }
+    catch (e) { m.textContent = e.message || e; }
+  };
 }
 
 function renderQuiz() {
@@ -192,5 +206,6 @@ function renderCode() {
 
 loadDashboard();
 </script>
+<?!= include_('AdminView'); ?>
 </body>
 </html>

@@ -1,0 +1,378 @@
+<style>
+  .atabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px; }
+  .atabs button { border:1px solid var(--line); background:#fff; padding:7px 12px; border-radius:8px; cursor:pointer; font-size:14px; }
+  .atabs button.on { background:var(--brand); color:#fff; border-color:var(--brand); }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-bottom:14px; }
+  .stat { background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .stat b { display:block; font-size:24px; }
+  table.grid { border-collapse:collapse; font-size:13px; width:100%; }
+  table.grid th, table.grid td { border:1px solid var(--line); padding:4px 6px; text-align:left; vertical-align:top; }
+  table.grid th { background:#f1f5f9; position:sticky; top:0; }
+  .scroll { overflow:auto; max-height:70vh; }
+  .c-done { background:#e7f5ec; } .c-todo { background:#fff4ec; } .c-wait { background:#eef4fb; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0; }
+  .row input[type=text], .row input[type=email], .row input[type=number], .row input[type=password], .row select { padding:6px 8px; border:1px solid var(--line); border-radius:6px; font-size:14px; }
+  .btn.sm { padding:5px 10px; font-size:13px; }
+  .btn.ghost { background:#fff; color:var(--brand); border:1px solid var(--brand); }
+  .btn.warn { background:#b4541a; } .btn.ok { background:var(--ok); }
+  .bar { height:10px; background:var(--brand); border-radius:5px; }
+  .barwrap { background:#eef2f6; border-radius:5px; width:200px; display:inline-block; vertical-align:middle; margin-right:6px; }
+  .adm textarea { min-height:90px; }
+  .adm .prompt textarea { min-height:280px; font:13px/1.4 ui-monospace, Consolas, monospace; }
+  .msg { font-size:13px; color:var(--ok); margin-left:6px; }
+  .adm pre { background:#0f1720; color:#e6edf3; padding:10px 12px; border-radius:8px; overflow:auto; font-size:13px; max-height:360px; }
+  .qa { font-size:14px; padding:6px 0; border-top:1px solid var(--line); }
+  .qa .r { color:var(--ok); } .qa .w { color:#b42318; }
+</style>
+<script>
+const A = { data: null, tab: 'overview', classFilter: '', search: '', detailId: null, detail: null };
+
+async function showAdmin(tab) {
+  if (tab) A.tab = tab;
+  app.innerHTML = '<p class="muted">Loading teacher tools…</p>';
+  try { A.data = await call('adminGetData'); } catch (e) { app.innerHTML = ''; return fail(e); }
+  renderAdmin();
+}
+
+function renderAdmin() {
+  const d = A.data;
+  const tabs = [['overview', 'Overview & marks'], ['students', 'Students'], ['classes', 'Classes'],
+                ['reviews', `Code reviews (${d.reviews.pending.length})`], ['feedback', `Feedback (${d.feedback.length})`]];
+  if (d.isAdmin) tabs.push(['tools', 'Online tools'], ['ai', 'AI settings'], ['staff', 'Staff']);
+  app.innerHTML = `<div class="adm">
+    <button class="back" id="aback">← Back to the course</button>
+    <div class="atabs">${tabs.map(([k, l]) => `<button data-t="${k}" class="${A.tab === k ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>
+    <div id="apane"></div></div>`;
+  document.getElementById('aback').onclick = loadDashboard;
+  app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { A.tab = b.dataset.t; renderAdmin(); });
+  ({ overview: aOverview, students: aStudents, classes: aClasses, reviews: aReviews, feedback: aFeedback,
+     tools: aTools, ai: aAi, staff: aStaff })[A.tab]();
+}
+
+const pane = () => document.getElementById('apane');
+const unitTitle = id => (A.data.units.find(u => u.id == id) || {}).title || ('Unit ' + id);
+const className = code => { const c = A.data.classes.find(x => x.code === code); return c ? (c.name ? `${c.name} (${c.code})` : c.code) : ''; };
+const nameOf = s => s.name || s.email || s.id;
+const classOptions = (sel, none) => `<option value="">${none || '— Unassigned —'}</option>` +
+  A.data.classes.map(c => `<option value="${esc(c.code)}" ${c.code === sel ? 'selected' : ''}>${esc(c.name || c.code)}</option>`).join('');
+function filtered() {
+  const q = A.search.toLowerCase();
+  return A.data.students.filter(s => (!A.classFilter || s.classCode === A.classFilter) &&
+    (!q || (s.name + ' ' + s.email + ' ' + s.id).toLowerCase().includes(q)));
+}
+async function act(btn, fn, ...args) {
+  if (btn) btn.disabled = true;
+  try { const r = await call(fn, ...args); return r; }
+  catch (e) { fail(e); throw e; }
+  finally { if (btn) btn.disabled = false; }
+}
+function filterBar() {
+  return `<div class="row"><select id="fClass">${classOptions(A.classFilter, 'All classes')}</select>
+    <input type="text" id="fSearch" placeholder="Search name, email or ID" value="${esc(A.search)}"></div>`;
+}
+function wireFilter(redraw) {
+  document.getElementById('fClass').onchange = e => { A.classFilter = e.target.value; redraw(); };
+  const s = document.getElementById('fSearch');
+  s.oninput = e => { A.search = e.target.value; clearTimeout(A.t); A.t = setTimeout(() => { redraw(); const n = document.getElementById('fSearch'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 300); };
+}
+
+// ---------- Overview & marks ----------
+function aOverview() {
+  const d = A.data, st = filtered();
+  const avg = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : 0;
+  const scored = st.filter(s => s.avgScore !== null).map(s => s.avgScore);
+  const perUnit = d.units.filter(u => u.questionCount).map(u => {
+    const v = st.map(s => ((d.grid[s.id] || {})[u.id] || {}).best).filter(x => x !== null && x !== undefined);
+    return { u: u, avg: v.length ? avg(v) : null, n: v.length };
+  });
+  pane().innerHTML = `${filterBar()}
+    <div class="stats">
+      <div class="stat"><b>${st.length}</b>Students</div>
+      <div class="stat"><b>${scored.length ? avg(scored) + '%' : '—'}</b>Average quiz score</div>
+      <div class="stat"><b>${avg(st.map(s => s.unitsDone))} / ${d.countable}</b>Average activities done</div>
+      <div class="stat"><b>${d.reviews.pending.length}</b>Code reviews waiting</div>
+    </div>
+    <div class="card"><h2 style="margin-top:0">Marks</h2>
+      <p class="muted">"Done" counts activities with a quiz or code check that are complete. Best quiz score per activity. Code: ✓ verified, ⏳ waiting for review, ✗ not yet, 🔓 unlocked by teacher. Pass mark ${d.passPercent}%.</p>
+      <p><button class="btn sm ghost" id="csv">Download as CSV</button></p>
+      <div class="scroll"><table class="grid"><thead><tr><th>Student</th><th>Class</th><th>Done</th><th>Avg</th>
+        ${d.units.map((u, i) => `<th title="${esc(u.title)}">${i + 1}</th>`).join('')}</tr></thead><tbody>
+        ${st.map(s => `<tr><td>${esc(nameOf(s))}</td><td>${esc(s.classCode)}</td><td>${s.unitsDone}</td><td>${s.avgScore === null ? '' : s.avgScore + '%'}</td>
+          ${d.units.map(u => { const c = (d.grid[s.id] || {})[u.id];
+            if (!c) return '<td></td>';
+            const cls = c.code === 'pending' ? 'c-wait' : (c.best !== null && c.best >= d.passPercent && (!u.requiresCode || c.code === 'done')) || c.bypass ? 'c-done' : 'c-todo';
+            const code = !u.requiresCode ? '' : c.code === 'done' ? ' ✓' : c.code === 'pending' ? ' ⏳' : c.code ? ' ✗' : '';
+            return `<td class="${cls}" title="${esc(u.title)}">${c.best === null ? '' : c.best}${code}${c.bypass ? ' 🔓' : ''}</td>`; }).join('')}</tr>`).join('')}
+      </tbody></table></div>
+      <p class="muted">Column numbers follow the activity order: ${d.units.map((u, i) => `${i + 1}. ${esc(u.title)}`).join(' · ')}</p>
+    </div>
+    <div class="card"><h2 style="margin-top:0">Average quiz score by activity</h2>
+      ${perUnit.map(p => `<div class="row"><span class="barwrap"><span class="bar" style="display:block;width:${p.avg || 0}%"></span></span>
+        <span>${p.avg === null ? '—' : p.avg + '%'}</span><span class="muted">${esc(p.u.title)} (${p.n})</span></div>`).join('')}
+    </div>`;
+  wireFilter(aOverview);
+  document.getElementById('csv').onclick = () => {
+    const head = ['Student ID', 'Name', 'Email', 'Class', 'Activities done', 'Average quiz %'].concat(
+      d.units.flatMap(u => u.requiresCode ? [u.title + ' quiz', u.title + ' code'] : [u.title + ' quiz']));
+    const rows = st.map(s => [s.id, s.name, s.email, s.classCode, s.unitsDone, s.avgScore ?? ''].concat(
+      d.units.flatMap(u => { const c = (d.grid[s.id] || {})[u.id] || {};
+        const q = c.best ?? ''; const k = c.code === 'done' ? 'verified' : c.code === 'pending' ? 'pending' : c.code ? 'not yet' : '';
+        return u.requiresCode ? [q, c.bypass ? 'unlocked by teacher' : k] : [q]; })));
+    const csv = [head].concat(rows).map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    a.download = 'marks.csv'; document.body.appendChild(a); a.click(); a.remove();
+  };
+}
+
+// ---------- Students ----------
+function aStudents() {
+  const d = A.data, st = filtered();
+  pane().innerHTML = `${filterBar()}
+    <div class="card"><h2 style="margin-top:0">Add a student</h2>
+      <p class="muted">Students are added automatically the first time they sign in. Add them here first if you want to set their class and AI consent ahead of time.</p>
+      <div class="row"><input type="email" id="nEmail" placeholder="Board email" size="28"><input type="text" id="nName" placeholder="Full name">
+        <select id="nClass">${classOptions('')}</select>
+        <label><input type="checkbox" id="nConsent"> AI consent on file</label>
+        <button class="btn sm" id="nAdd">Add</button></div></div>
+    <div class="card"><div class="scroll"><table class="grid"><thead><tr>
+      <th>Name</th><th>Email</th><th>ID</th><th>Class</th><th>AI consent</th><th>Done</th><th>Avg</th><th></th></tr></thead><tbody>
+      ${st.map(s => `<tr data-id="${esc(s.id)}">
+        <td><input type="text" class="sName" value="${esc(s.name)}" placeholder="(name)" style="width:150px"></td>
+        <td>${esc(s.email)}</td><td>${esc(s.id)}</td>
+        <td><select class="sClass">${classOptions(s.classCode)}</select></td>
+        <td><label><input type="checkbox" class="sConsent" ${s.consent ? 'checked' : ''}> Yes</label></td>
+        <td>${s.unitsDone}/${d.countable}</td><td>${s.avgScore === null ? '' : s.avgScore + '%'}</td>
+        <td><button class="btn sm ghost sOpen">Open</button></td></tr>`).join('')}
+    </tbody></table></div>
+    ${st.length ? '' : '<p class="muted">No students match.</p>'}</div>
+    <div id="detail"></div>`;
+  wireFilter(aStudents);
+  document.getElementById('nAdd').onclick = async e => {
+    await act(e.target, 'adminAddStudent', document.getElementById('nEmail').value, document.getElementById('nName').value,
+              document.getElementById('nConsent').checked, document.getElementById('nClass').value);
+    showAdmin('students');
+  };
+  pane().querySelectorAll('tr[data-id]').forEach(tr => {
+    const id = tr.dataset.id, s = d.students.find(x => x.id === id);
+    tr.querySelector('.sName').onchange = async e => { await act(null, 'adminUpdateStudent', id, { name: e.target.value }); s.name = e.target.value; };
+    tr.querySelector('.sConsent').onchange = async e => { await act(null, 'adminUpdateStudent', id, { consent: e.target.checked }); s.consent = e.target.checked; };
+    tr.querySelector('.sClass').onchange = async e => { await act(null, 'adminAssignClass', id, e.target.value || null); s.classCode = e.target.value; };
+    tr.querySelector('.sOpen').onclick = () => openStudent(id);
+  });
+  if (A.detailId && st.some(s => s.id === A.detailId)) renderDetail();
+}
+
+async function openStudent(id) {
+  A.detailId = id;
+  document.getElementById('detail').innerHTML = '<p class="muted">Loading…</p>';
+  try { A.detail = await call('adminStudentDetail', id); } catch (e) { return fail(e); }
+  renderDetail();
+  document.getElementById('detail').scrollIntoView({ behavior: 'smooth' });
+}
+
+function renderDetail() {
+  const d = A.data, s = d.students.find(x => x.id === A.detailId), x = A.detail;
+  if (!s || !x) return;
+  const el = document.getElementById('detail');
+  el.innerHTML = `<div class="card"><h2 style="margin-top:0">${esc(nameOf(s))} <span class="muted">${esc(s.id)} · ${esc(className(s.classCode) || 'no class')}</span></h2>
+    <div class="row"><span class="muted">Notes:</span><input type="text" id="dNotes" value="${esc(s.notes)}" style="flex:1"></div>
+    <table class="grid"><thead><tr><th>Activity</th><th>Quiz</th><th>Code</th><th>Unlock</th><th></th></tr></thead><tbody>
+    ${d.units.map(u => { const at = x.attempts[u.id] || [], c = x.code[u.id];
+      const best = at.length ? Math.max(...at.map(a => Number(a.score))) : null;
+      return `<tr data-u="${u.id}"><td>${esc(u.title)}</td>
+        <td>${u.questionCount ? (at.length ? `best ${best}% · ${at.length} attempt${at.length > 1 ? 's' : ''} ${x.quiz[u.id] ? '<button class="btn sm ghost vq">Answers</button>' : ''}` : '—') : ''}</td>
+        <td>${u.requiresCode ? (c ? `${c.verified ? '✓ verified' : c.decision === 'Pending' ? '⏳ waiting' : '✗ not yet'} · ${c.tries} tr${c.tries == 1 ? 'y' : 'ies'} <button class="btn sm ghost vc">Code</button>` : '—') : ''}</td>
+        <td><label><input type="checkbox" class="byp" ${x.bypass[u.id] ? 'checked' : ''}> unlocked</label></td>
+        <td>${at.length || c ? '<button class="btn sm ghost ru">Reset</button>' : ''}</td></tr>
+        <tr class="xrow" id="x${u.id}" style="display:none"><td colspan="5"></td></tr>`; }).join('')}
+    </tbody></table>
+    <p class="muted">"Unlocked" lets the student skip this activity's requirements and move on. "Reset" clears their work on one activity; it's kept on the Archive sheet.</p>
+    <div class="row"><button class="btn sm warn" id="dReset">Reset all progress in this course</button>
+      <button class="btn sm warn" id="dRemove">Remove from this course</button></div></div>`;
+  document.getElementById('dNotes').onchange = e => act(null, 'adminUpdateStudent', s.id, { notes: e.target.value }).then(() => s.notes = e.target.value);
+  el.querySelectorAll('tr[data-u]').forEach(tr => {
+    const u = Number(tr.dataset.u), xr = document.getElementById('x' + u), td = xr.firstElementChild;
+    const toggle = html => { const open = xr.style.display === 'none' || td.dataset.k !== html.slice(0, 20); td.innerHTML = html; td.dataset.k = html.slice(0, 20); xr.style.display = open ? '' : 'none'; };
+    const vq = tr.querySelector('.vq');
+    if (vq) vq.onclick = () => toggle(x.quiz[u].map((q, i) => `<div class="qa">${i + 1}. ${esc(q.question)}<br>
+      <span class="${q.isCorrect ? 'r' : 'w'}">Answered ${esc(q.selected)}: ${esc(q.options[q.selected] || '')}</span>
+      ${q.isCorrect ? '' : `<br><span class="muted">Correct: ${esc(q.correct)}: ${esc(q.options[q.correct] || '')}</span>`}</div>`).join(''));
+    const vc = tr.querySelector('.vc');
+    if (vc) vc.onclick = () => { const c = x.code[u]; toggle(`<pre>${esc(c.code)}</pre>
+      ${c.note ? `<p><strong>Your note:</strong> ${esc(c.note)}</p>` : ''}
+      ${c.feedback ? `<div class="ai-box"><p class="ai-label">AI feedback (${esc(c.aiResult)})</p>${md(c.feedback)}</div>` : ''}
+      <div class="row"><input type="text" class="cn" placeholder="Note to the student (optional)" style="flex:1">
+        <button class="btn sm ok ca">Approve</button><button class="btn sm warn cr">More work needed</button></div>`);
+      td.querySelector('.ca').onclick = async e => { await act(e.target, 'decideSubmission', c.row, s.id, u, 'approved', td.querySelector('.cn').value); openStudent(s.id); };
+      td.querySelector('.cr').onclick = async e => { await act(e.target, 'decideSubmission', c.row, s.id, u, 'rejected', td.querySelector('.cn').value); openStudent(s.id); }; };
+    tr.querySelector('.byp').onchange = async e => {
+      const reason = e.target.checked ? (prompt('Reason for unlocking (optional):') || '') : '';
+      await act(null, 'adminSetBypass', s.id, u, e.target.checked, reason);
+    };
+    const ru = tr.querySelector('.ru');
+    if (ru) ru.onclick = async e => { if (!confirm(`Reset ${nameOf(s)}'s work on "${unitTitle(u)}"?`)) return; await act(e.target, 'adminResetStudent', s.id, u); openStudent(s.id); };
+  });
+  document.getElementById('dReset').onclick = async e => {
+    if (!confirm(`Reset ALL of ${nameOf(s)}'s progress in this course? Their work is kept on the Archive sheet.`)) return;
+    await act(e.target, 'adminResetStudent', s.id, null); showAdmin('students');
+  };
+  document.getElementById('dRemove').onclick = async e => {
+    if (!confirm(`Remove ${nameOf(s)} from this course? Their work is archived; they keep their ID in the Roster.`)) return;
+    await act(e.target, 'adminRemoveFromCourse', s.id); A.detailId = null; showAdmin('students');
+  };
+}
+
+// ---------- Classes ----------
+function aClasses() {
+  const d = A.data;
+  const count = code => d.students.filter(s => s.classCode === code).length;
+  const form = (c, idx) => `<div class="row" data-i="${idx}">
+      <input type="text" class="cCode" placeholder="Class code (e.g. TEJ3M-P3-2627)" value="${esc(c.code || '')}" size="22">
+      <input type="text" class="cName" placeholder="Name (e.g. Period 3 Robotics)" value="${esc(c.name || '')}">
+      <input type="text" class="cCourse" placeholder="Course code" value="${esc(c.course || '')}" size="8">
+      <input type="number" class="cGrade" placeholder="Grade" value="${esc(c.grade || '')}" style="width:70px">
+      <input type="text" class="cYear" placeholder="School year" value="${esc(c.year || '')}" size="8">
+      <input type="number" class="cSem" placeholder="Sem" value="${esc(c.semester || '')}" style="width:60px">
+      <button class="btn sm cSave">${c.code ? 'Save' : 'Create class'}</button></div>`;
+  pane().innerHTML = `<div class="card"><h2 style="margin-top:0">New class</h2>${form({}, -1)}</div>
+    ${d.classes.map((c, i) => `<div class="card"><h2 style="margin-top:0">${esc(c.name || c.code)} <span class="muted">${count(c.code)} students</span></h2>
+      ${form(c, i)}
+      <p class="muted">${d.students.filter(s => s.classCode === c.code).map(s => esc(nameOf(s))).join(', ') || 'No students yet. Assign them on the Students tab.'}</p>
+      <div class="row"><button class="btn sm warn cReset" data-i="${i}">Reset class progress…</button>
+        <button class="btn sm ghost cDel" data-i="${i}">Delete class</button></div></div>`).join('')}
+    ${(() => { const un = d.students.filter(s => !s.classCode); return un.length ? `<div class="card"><h2 style="margin-top:0">Unassigned (${un.length})</h2>
+      <p>${un.map(s => esc(nameOf(s))).join(', ')}</p></div>` : ''; })()}`;
+  pane().querySelectorAll('.cSave').forEach(b => b.onclick = async () => {
+    const r = b.parentElement, i = Number(r.dataset.i), orig = i >= 0 ? d.classes[i].code : null;
+    const v = cl => r.querySelector(cl).value;
+    await act(b, 'adminSaveClass', { code: v('.cCode'), name: v('.cName'), course: v('.cCourse'), grade: v('.cGrade'),
+                                     year: v('.cYear'), semester: v('.cSem') }, orig);
+    showAdmin('classes');
+  });
+  pane().querySelectorAll('.cDel').forEach(b => b.onclick = async () => {
+    const c = d.classes[Number(b.dataset.i)];
+    if (!confirm(`Delete ${c.name || c.code}? Its students become unassigned and keep all their work.`)) return;
+    await act(b, 'adminDeleteClass', c.code); showAdmin('classes');
+  });
+  pane().querySelectorAll('.cReset').forEach(b => b.onclick = async () => {
+    const c = d.classes[Number(b.dataset.i)];
+    if (!confirm(`Reset ${c.name || c.code}? All work in this course for its ${count(c.code)} students is moved to the Archive sheet and everyone starts again from the first activity.`)) return;
+    const keep = confirm('Keep these students in the class afterwards?\n\nOK = keep them (fresh start, same class)\nCancel = mark the class Completed and unassign them');
+    const r = await act(b, 'adminResetClass', c.code, keep);
+    alert(`Done: ${r.students} students reset, ${r.rows} rows archived.`); showAdmin('classes');
+  });
+}
+
+// ---------- Code reviews ----------
+function aReviews() {
+  const q = A.data.reviews;
+  const card = (x, kind) => `<div class="card" data-row="${x.row}">
+    <strong>${esc(x.name || x.studentId)}</strong> <span class="muted">${esc(x.studentId)} · ${esc(x.unit)} · ${esc(x.aiResult)} · ${esc(x.tries)} tries · ${esc(String(x.at).slice(0, 16).replace('T', ' '))}</span>
+    <details ${kind === 'p' ? 'open' : ''}><summary>Code</summary><pre>${esc(x.code)}</pre></details>
+    ${x.feedback ? `<details><summary>AI feedback</summary><div class="ai-box">${md(x.feedback)}</div></details>` : ''}
+    <div class="row"><input type="text" class="rn" placeholder="Note to the student (optional)" style="flex:1">
+      <button class="btn sm ok ra">Approve</button><button class="btn sm warn rr">More work needed</button></div></div>`;
+  pane().innerHTML = `<h2>Waiting for your review (${q.pending.length})</h2>
+    ${q.pending.map(x => card(x, 'p')).join('') || '<p class="muted">Nothing waiting.</p>'}
+    <h2>Recently marked "Looks complete" by the AI</h2><p class="muted">Spot-check these. "More work needed" re-locks the next activity.</p>
+    ${q.recent.map(x => card(x, 'r')).join('') || '<p class="muted">None yet.</p>'}`;
+  [...q.pending, ...q.recent].forEach(x => {
+    const el = pane().querySelector(`[data-row="${x.row}"]`);
+    const go = async (b, dcs) => { await act(b, 'decideSubmission', x.row, x.studentId, x.unitId, dcs, el.querySelector('.rn').value);
+      el.innerHTML = `<span class="msg">${dcs === 'approved' ? 'Approved' : 'Sent back for more work'}</span> · ${esc(x.name || x.studentId)} · ${esc(x.unit)}`; };
+    el.querySelector('.ra').onclick = e => go(e.target, 'approved');
+    el.querySelector('.rr').onclick = e => go(e.target, 'rejected');
+  });
+}
+
+// ---------- Feedback ----------
+function aFeedback() {
+  const f = A.data.feedback;
+  pane().innerHTML = `<div class="card"><h2 style="margin-top:0">Student feedback on activities</h2>
+    ${f.map(x => `<div class="qa"><strong>${esc(unitTitle(x.unitId))}</strong> <span class="muted">${esc(x.name || x.studentId)} · ${esc(x.at.slice(0, 10))}</span><br>${esc(x.text)}</div>`).join('') || '<p class="muted">No feedback yet.</p>'}</div>`;
+}
+
+// ---------- Online tools (admin) ----------
+function aTools() {
+  const t = A.data.tools;
+  const row = (x, i) => `<div class="row" data-i="${i}"><input type="text" class="tT" placeholder="Title" value="${esc(x.title || '')}">
+    <input type="text" class="tD" placeholder="Description" value="${esc(x.description || '')}" size="30">
+    <input type="text" class="tU" placeholder="https://…" value="${esc(x.url || '')}" size="30">
+    <input type="number" class="tS" placeholder="Order" value="${esc(x.sort || '')}" style="width:70px">
+    <button class="btn sm tSave">${x.id ? 'Save' : 'Add'}</button>${x.id ? '<button class="btn sm ghost tDel">Delete</button>' : ''}</div>`;
+  pane().innerHTML = `<div class="card"><h2 style="margin-top:0">Online tools shown to students</h2>${t.map(row).join('')}${row({}, -1)}</div>`;
+  pane().querySelectorAll('.row').forEach(r => {
+    const i = Number(r.dataset.i), x = i >= 0 ? t[i] : {};
+    r.querySelector('.tSave').onclick = async e => { await act(e.target, 'adminSaveTool', { id: x.id, title: r.querySelector('.tT').value,
+      description: r.querySelector('.tD').value, url: r.querySelector('.tU').value, sort: r.querySelector('.tS').value }); showAdmin('tools'); };
+    const del = r.querySelector('.tDel');
+    if (del) del.onclick = async e => { if (!confirm('Delete this tool?')) return; await act(e.target, 'adminDeleteTool', x.id); showAdmin('tools'); };
+  });
+}
+
+// ---------- AI settings (admin) ----------
+function aAi() {
+  const s = A.data.settings, p = A.data.prompts;
+  const f = (k, label, help, type) => `<div class="row"><label style="width:190px">${label}</label>
+    <input type="${type || 'text'}" data-k="${k}" value="${esc(s[k])}" style="flex:1;min-width:240px">${help ? `<span class="muted">${help}</span>` : ''}</div>`;
+  pane().innerHTML = `<div class="card"><h2 style="margin-top:0">AI connection</h2>
+    <div class="row"><label style="width:190px">Provider</label><select data-k="AI_PROVIDER">
+      <option value="vertex" ${s.AI_PROVIDER === 'vertex' ? 'selected' : ''}>Vertex AI (board Google Cloud project)</option>
+      <option value="gemini_api" ${s.AI_PROVIDER !== 'vertex' ? 'selected' : ''}>Gemini API key</option></select></div>
+    ${f('GEMINI_MODEL', 'Model')}
+    ${f('VERTEX_PROJECT', 'Vertex project ID', 'Vertex only')}
+    ${f('VERTEX_LOCATION', 'Vertex region', 'northamerica-northeast1 keeps data in Canada')}
+    <div class="row"><label style="width:190px">Gemini API key</label><input type="password" id="apiKey" placeholder="${s.apiKeySet ? 'A key is saved (hidden)' : 'Not set'}" style="flex:1;min-width:240px">
+      ${s.apiKeySet ? '<button class="btn sm ghost" id="clrKey">Remove key</button>' : ''}</div>
+    <h2>Course settings</h2>
+    ${f('PASS_PERCENT', 'Quiz pass mark (%)', '', 'number')}
+    ${f('CODE_COOLDOWN_SECONDS', 'Seconds between code checks', '', 'number')}
+    ${f('IMAGES_FOLDER_ID', 'Images folder ID or link')}
+    ${f('AI_DISCLOSURE', 'AI disclosure (footer)')}
+    ${f('CREDIT', 'Content credit (footer)')}
+    <p><button class="btn" id="sSave">Save settings</button><span class="msg" id="sMsg"></span></p>
+    <p><button class="btn ghost" id="tAi">Test the AI code check</button></p><div id="tOut"></div></div>
+    <div class="card prompt"><h2 style="margin-top:0">AI prompts</h2>
+      <p><button class="btn sm ghost" id="recP">Use recommended prompt (keeps a backup)</button></p>
+      ${p.map((x, i) => `<h3>${esc(x.label || x.key)} <span class="muted">${esc(x.key)}</span></h3>
+        <textarea data-p="${i}">${esc(x.text)}</textarea>
+        <p><button class="btn sm pSave" data-p="${i}">Save prompt</button><span class="msg" id="pm${i}"></span></p>`).join('')}</div>`;
+  document.getElementById('sSave').onclick = async e => {
+    const v = {}; pane().querySelectorAll('[data-k]').forEach(i => v[i.dataset.k] = i.value);
+    A.data.settings = await act(e.target, 'adminSaveSettings', v, document.getElementById('apiKey').value);
+    document.getElementById('sMsg').textContent = 'Saved.'; setTimeout(aAi, 800);
+  };
+  const ck = document.getElementById('clrKey');
+  if (ck) ck.onclick = async e => { if (!confirm('Remove the saved API key?')) return; A.data.settings = await act(e.target, 'adminClearApiKey'); aAi(); };
+  document.getElementById('tAi').onclick = async e => {
+    const o = document.getElementById('tOut'); o.innerHTML = '<p class="muted">Testing… (10–20 seconds)</p>';
+    try { const r = await act(e.target, 'adminTestAi'); o.innerHTML = `<p><strong>${esc(r.result)}</strong> <span class="muted">(test using ${esc(r.unit)} with a deliberate mistake)</span></p><div class="ai-box">${md(r.feedback)}</div>`; }
+    catch (err) { o.innerHTML = `<p class="err">${esc(err.message || err)}</p>`; }
+  };
+  document.getElementById('recP').onclick = async e => { A.data.prompts = await act(e.target, 'adminUseRecommendedPrompt'); aAi(); };
+  pane().querySelectorAll('.pSave').forEach(b => b.onclick = async () => {
+    const i = Number(b.dataset.p), t = pane().querySelector(`textarea[data-p="${i}"]`).value;
+    await act(b, 'adminSavePrompt', p[i].key, t); p[i].text = t; document.getElementById('pm' + i).textContent = 'Saved.';
+  });
+}
+
+// ---------- Staff (admin) ----------
+function aStaff() {
+  const s = A.data.staff;
+  pane().innerHTML = `<div class="card"><h2 style="margin-top:0">Staff</h2>
+    <p class="muted">Teachers can see students, marks, classes, code reviews and feedback. Admins can also change tools, AI settings and staff. Whoever deployed the app is always an admin.</p>
+    <table class="grid"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th></th></tr></thead><tbody>
+    ${s.map(x => `<tr data-id="${esc(x.id)}"><td>${esc(x.name)}</td><td>${esc(x.email)}</td>
+      <td><select class="stR"><option value="teacher" ${x.role !== 'admin' ? 'selected' : ''}>Teacher</option><option value="admin" ${x.role === 'admin' ? 'selected' : ''}>Admin</option></select></td>
+      <td><button class="btn sm ghost stDel">Remove</button></td></tr>`).join('')}</tbody></table>
+    <h3>Add staff</h3><div class="row"><input type="email" id="stE" placeholder="Board email" size="28"><input type="text" id="stN" placeholder="Name">
+      <select id="stRole"><option value="teacher">Teacher</option><option value="admin">Admin</option></select><button class="btn sm" id="stAdd">Add</button></div></div>`;
+  document.getElementById('stAdd').onclick = async e => { await act(e.target, 'adminSaveStaff', document.getElementById('stE').value, document.getElementById('stN').value, document.getElementById('stRole').value); showAdmin('staff'); };
+  pane().querySelectorAll('tr[data-id]').forEach(tr => {
+    const x = s.find(y => y.id === tr.dataset.id);
+    tr.querySelector('.stR').onchange = e => act(null, 'adminSaveStaff', x.email, x.name, e.target.value);
+    tr.querySelector('.stDel').onclick = async e => { if (!confirm(`Remove ${x.name || x.email} from staff?`)) return; await act(e.target, 'adminRemoveStaff', x.id); showAdmin('staff'); };
+  });
+}
+</script>

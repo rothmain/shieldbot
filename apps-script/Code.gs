@@ -109,6 +109,11 @@ function doGet() {
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
+/** Lets Index.html pull in AdminView.html. */
+function include_(name) {
+  return HtmlService.createHtmlOutputFromFile(name).getContent();
+}
+
 // ---------- sheet helpers ----------
 function course_() { return openSheet_('COURSE_SHEET_ID', 'course sheet'); }
 function roster_() { return openSheet_('ROSTER_SHEET_ID', 'Roster'); }
@@ -344,6 +349,17 @@ function codeStatus_(sub) {
     tries: sub['Tries'], aiResult: sub['AI result'] || '', decision: sub['Teacher decision'] || '',
     note: sub['Teacher note'] || '',
   };
+}
+
+// ---------- unit feedback from students ----------
+function submitUnitFeedback(unitId, text) {
+  unitId = Number(unitId);
+  const me = whoAmI_();
+  text = String(text || '').trim();
+  if (text.length < 3) throw new Error('Write a little more first.');
+  if (text.length > 2000) throw new Error('Please keep it under 2,000 characters.');
+  appendRow_(course_(), 'UnitFeedback', { 'Student ID': me.id, 'Unit ID': unitId, 'Feedback': text, 'Created': new Date() });
+  return true;
 }
 
 // ---------- quiz ----------
