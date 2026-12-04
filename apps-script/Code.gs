@@ -76,9 +76,9 @@ function setup() {
     // Empty values are left out: the Script Properties screen won't save a blank value.
     if (props.getProperty(k) === null && DEFAULTS[k] !== '') props.setProperty(k, DEFAULTS[k]);
   });
-  if (!props.getProperty('COURSE_SHEET_ID')) {
-    props.setProperty('COURSE_SHEET_ID', SpreadsheetApp.getActive().getId());
-  }
+  // Setup always runs from the course sheet's menu, so point COURSE_SHEET_ID at this sheet.
+  const active = SpreadsheetApp.getActiveSpreadsheet();
+  if (active) props.setProperty('COURSE_SHEET_ID', active.getId());
   // Touch both files so the authorization prompt covers them, and add any columns this version needs.
   ensureColumns_(course_(), 'CodeSubmissions', CODE_REVIEW_COLUMNS);
   ensureColumns_(roster_(), 'Students', ['AI consent']);
@@ -110,8 +110,31 @@ function doGet() {
 }
 
 // ---------- sheet helpers ----------
-function course_() { return SpreadsheetApp.openById(cfg('COURSE_SHEET_ID')); }
-function roster_() { return SpreadsheetApp.openById(cfg('ROSTER_SHEET_ID')); }
+function course_() { return openSheet_('COURSE_SHEET_ID', 'course sheet'); }
+function roster_() { return openSheet_('ROSTER_SHEET_ID', 'Roster'); }
+
+/**
+ * Opens a spreadsheet from a Script Property. Accepts a bare ID or a full link, ignores stray spaces,
+ * and falls back to the sheet this script lives in for the course sheet.
+ */
+function openSheet_(key, label) {
+  const raw = String(cfg(key) || '').trim();
+  const id = (raw.match(/\/d\/([\w-]{20,})/) || [null, raw])[1];
+  if (!id && key === 'COURSE_SHEET_ID') {
+    const active = SpreadsheetApp.getActiveSpreadsheet();
+    if (active) {
+      PropertiesService.getScriptProperties().setProperty(key, active.getId());
+      return active;
+    }
+  }
+  if (!id) throw new Error(key + ' is not set. Open the course sheet and run Rothduino > First-time setup.');
+  try {
+    return SpreadsheetApp.openById(id);
+  } catch (e) {
+    throw new Error('Could not open the ' + label + ' from ' + key + ' ("' + raw + '"). ' +
+                    'Check the ID in Project Settings > Script Properties. (' + e.message + ')');
+  }
+}
 
 /** Read a sheet into an array of objects keyed by header. */
 function readTable_(ss, name) {
@@ -541,7 +564,10 @@ function indexImages() {
     }
     const subs = folder.getFolders();
     while (subs.hasNext()) walk(subs.next());
-  })(DriveApp.getFolderById(folderId));
+  })((() => {
+    try { return DriveApp.getFolderById(folderId); }
+    catch (e) { throw new Error('Could not open the images folder from IMAGES_FOLDER_ID ("' + raw + '"). (' + e.message + ')'); }
+  })());
   PropertiesService.getScriptProperties().setProperty('IMAGE_MAP', JSON.stringify(map));
 
   // Report any lesson images that weren't found.
