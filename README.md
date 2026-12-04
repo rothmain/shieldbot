@@ -12,7 +12,7 @@ engine as Rothduino: lessons, quizzes, and AI feedback on students' Arduino code
 
 | Folder | Contents |
 | --- | --- |
-| `apps-script/` | `Code.gs`, `Index.html`, `appsscript.json`: the same script as Rothduino (it serves whichever course sheet it's bound to) |
+| `apps-script/` | `Code.gs`, `Index.html`, `Review.html`, `appsscript.json`: the same script as Rothduino (it serves whichever course sheet it's bound to) |
 | `content/lessons/` | 58 lessons as Markdown: 8 chapters, each with an Introduction, its Activities and a Summary and Challenges unit |
 | `content/questions/` | Quiz questions, one file per chapter (`unit|question|A|B|C|D|correct|explanation`) |
 | `content/solutions/` | The book's challenge solutions (teacher only; used as hidden reference code for the AI check) |
@@ -25,13 +25,15 @@ No student data is kept in this repository.
 
 1. Upload `ShieldBot_Course.xlsx` to your HDSB Drive and open it as a Google Sheet.
 2. Unzip the images into a Drive folder (for example `ShieldBot_Images`).
-3. In the sheet, go to Extensions > Apps Script and paste in the three files from `apps-script/`.
+3. In the sheet, go to Extensions > Apps Script and paste in the four files from `apps-script/` (`Index` and `Review` are HTML files).
 4. Reload the sheet and run **Rothduino > First-time setup**. This links the script to the sheet and the shared Roster.
 5. In Script Properties, set `IMAGES_FOLDER_ID` to the images folder, plus the AI settings (same as Rothduino).
 6. Run **Re-index lesson images**, then **Test the AI code check**.
 7. Deploy > Web app: execute as **Me**, access **Anyone within Halton District School Board**.
 
 Students keep the same `RD-` ID as in Rothduino, because both courses share one Roster.
+See the Rothduino `hdsb-apps-script/README.md` for how the AI code check follows the HDSB GenAI guidelines
+(teacher review, AI consent column, labelling).
 
 ## Rebuilding the content from the PDF
 

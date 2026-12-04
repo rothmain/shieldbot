@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+<style>
+  body { font:13px/1.45 Arial, sans-serif; color:#1b2430; margin:0; padding:10px; }
+  h3 { font-size:14px; margin:14px 0 6px; }
+  .item { border:1px solid #dde3ea; border-radius:6px; padding:8px; margin-bottom:10px; }
+  .meta { color:#5b6673; font-size:12px; }
+  .who { font-weight:bold; }
+  pre { background:#0f1720; color:#e6edf3; padding:8px; border-radius:6px; overflow:auto; max-height:220px; font-size:11px; }
+  details { margin:6px 0; }
+  .fb { background:#f6f8fa; border-radius:6px; padding:2px 8px; font-size:12px; }
+  textarea { width:100%; box-sizing:border-box; font:12px Arial; margin:6px 0; }
+  button { border:none; border-radius:5px; padding:6px 10px; cursor:pointer; font-size:12px; margin-right:6px; }
+  .ok { background:#1d7a46; color:#fff; } .no { background:#b4541a; color:#fff; }
+  .empty { color:#5b6673; font-style:italic; }
+  .done { color:#1d7a46; font-weight:bold; }
+  #refresh { background:#0f5c8c; color:#fff; }
+</style>
+</head>
+<body>
+<button id="refresh">Refresh</button>
+<div id="list"><p class="empty">Loading…</p></div>
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const md = s => DOMPurify.sanitize(marked.parse(s || ''));
+
+function card(x, kind) {
+  return `<div class="item" id="r${x.row}">
+    <div class="who">${esc(x.name || x.studentId)} <span class="meta">(${esc(x.studentId)})</span></div>
+    <div class="meta">${esc(x.unit)} · ${esc(x.aiResult)} · ${esc(x.tries)} tries · ${esc(String(x.at).slice(0, 16).replace('T', ' '))}</div>
+    <details ${kind === 'pending' ? 'open' : ''}><summary>Code</summary><pre>${esc(x.code)}</pre></details>
+    ${x.feedback ? `<details><summary>AI feedback</summary><div class="fb">${md(x.feedback)}</div></details>` : ''}
+    <textarea placeholder="Note to the student (optional)" rows="2"></textarea>
+    <button class="ok">Approve</button><button class="no">More work needed</button>
+  </div>`;
+}
+
+function load() {
+  document.getElementById('list').innerHTML = '<p class="empty">Loading…</p>';
+  google.script.run.withSuccessHandler(q => {
+    const el = document.getElementById('list');
+    el.innerHTML = `<h3>Waiting for your review (${q.pending.length})</h3>` +
+      (q.pending.map(x => card(x, 'pending')).join('') || '<p class="empty">Nothing waiting.</p>') +
+      `<h3>Recently marked "Looks complete" by the AI</h3><p class="meta">Spot-check these; "More work needed" re-locks the next activity.</p>` +
+      (q.recent.map(x => card(x, 'recent')).join('') || '<p class="empty">None yet.</p>');
+    [...q.pending, ...q.recent].forEach(x => {
+      const box = document.getElementById('r' + x.row);
+      const decide = d => {
+        box.querySelectorAll('button').forEach(b => b.disabled = true);
+        google.script.run
+          .withSuccessHandler(() => { box.innerHTML = `<span class="done">${d === 'approved' ? 'Approved' : 'Sent back for more work'}</span> · ${esc(x.name || x.studentId)} · ${esc(x.unit)}`; })
+          .withFailureHandler(e => { alert(e.message); box.querySelectorAll('button').forEach(b => b.disabled = false); })
+          .decideSubmission(x.row, x.studentId, x.unitId, d, box.querySelector('textarea').value);
+      };
+      box.querySelector('.ok').onclick = () => decide('approved');
+      box.querySelector('.no').onclick = () => decide('rejected');
+    });
+  }).withFailureHandler(e => { document.getElementById('list').innerHTML = `<p>${esc(e.message)}</p>`; }).getReviewQueue();
+}
+document.getElementById('refresh').onclick = load;
+load();
+</script>
+</body>
+</html>
