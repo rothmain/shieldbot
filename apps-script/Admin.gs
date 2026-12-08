@@ -487,7 +487,7 @@ function adminTestAi() {
   if (!unit) throw new Error('No unit with example code to test with.');
   const ref = extractCodeBlocks_(String(unit['Content (Markdown)']));
   const broken = ref[0].replace(/Serial\.begin/, 'serial.begin');
-  const r = evaluateCode_(stripComments_(broken), ref.join('\n\n---\n\n'), unit['Title']);
+  const r = evaluateCode_(stripComments_(broken), ref.join('\n\n---\n\n'), unit['Title'], true);
   return { unit: unit['Title'], result: AI_RESULT[r.status], feedback: r.feedback };
 }
 

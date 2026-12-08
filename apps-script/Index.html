@@ -275,7 +275,7 @@ function brand() {
   const pb = document.getElementById('pvBtn');
   if (dash.role !== 'student') { pb.style.display = ''; pb.onclick = () => setPreview(true); }
   document.getElementById('pvbar').classList.toggle('on', !!dash.preview);
-  document.body.classList.add('protect');   // lesson code can't be copied by anyone, so the teacher view matches the student view
+  document.body.classList.toggle('protect', dash.role === 'student');   // students type lesson code; teachers can copy it to teach
   document.getElementById('home').onclick = () => go({ name: 'home' });
   document.getElementById('foot').innerHTML = [dash.disclosure, dash.credit].filter(Boolean).map(esc).join('<br>');
 }
@@ -523,36 +523,39 @@ function codeStatus(c) {
     : c.decision === 'Rejected' ? ['todo', 'pencil', 'Your teacher asked for a little more work', tries]
     : c.decision === 'Pending' ? ['wait', 'hourglass', 'Waiting for your teacher to review', tries]
     : c.verified ? ['ok', 'check-circle-2', 'Looks complete. Nice work!', tries]
+    : /^Hints/.test(c.aiResult) ? ['wait', 'lightbulb', 'Here are some hints', tries + ' · once it runs on your board, tick the box and check again']
     : ['todo', 'wrench', 'More work needed', tries + ' · read the hints below and try again'];
   return `<div class="status ${s[0]}"><div class="ic">${I(s[1])}</div><div><b>${s[2]}</b><small>${s[3]}</small></div></div>`;
 }
 function renderCode() {
   const c = unit.code, pane = document.getElementById('pane');
   const intro = unit.aiAllowed
-    ? 'Paste your complete sketch. Only your code is sent to the AI checker (Google Gemini). Comments are removed first, so your name never leaves the school.'
-    : 'Paste your complete sketch. Your teacher will review it and unlock the next activity.';
+    ? 'Paste the sketch you typed in the Arduino IDE. Only your code is sent to the AI helper (Google Gemini); comments are removed first, so your name never leaves the school. Stuck, or it won\'t compile? Leave the box unticked and send what you have: the AI will give you hints (never the answer).'
+    : 'Paste the sketch you typed in the Arduino IDE. Your teacher will review it and unlock the next activity.';
   pane.innerHTML = `<div class="card">${codeStatus(c)}
     ${c && c.note ? `<div class="note"><b>${I('message-circle')} Note from your teacher:</b> ${esc(c.note)}</div>` : ''}
     <p class="muted" style="margin-top:0">${intro}</p>
     <textarea class="code" id="code" spellcheck="false" placeholder="void setup() {&#10;  &#10;}&#10;&#10;void loop() {&#10;  &#10;}">${esc(c ? c.code : '')}</textarea>
     <label class="confirm"><input type="checkbox" id="ran"> My sketch compiled and ran on my board</label>
-    <button class="btn" id="check">${I(unit.aiAllowed ? 'sparkles' : 'send')} ${unit.aiAllowed ? 'Check my code' : 'Send to my teacher'}</button>
+    <button class="btn" id="check"></button>
     ${c && c.feedback ? `<div class="ai-box"><p class="ai-label">${I('bot')} AI-generated guidance · your teacher can review and change this result</p><div class="lesson" style="font-size:15px">${md(c.feedback)}</div></div>` : ''}
     </div>
     ${unit.history && unit.history.length > 1 ? `<h3>${I('history')} Earlier attempts</h3>` + unit.history.slice(1).map(h => `<details class="hist"><summary>Attempt ${h.n} · ${esc(h.result || '')} · ${esc(String(h.at).slice(0, 16).replace('T', ' '))}</summary><pre>${esc(h.code)}</pre>${h.feedback ? `<div class="lesson" style="font-size:14px">${md(h.feedback)}</div>` : ''}</details>`).join('') : ''}`;
-  const ta = document.getElementById('code');
+  const ta = document.getElementById('code'), ranBox = document.getElementById('ran'), chk = document.getElementById('check');
+  const label = () => { chk.innerHTML = !unit.aiAllowed ? `${I('send')} Send to my teacher`
+      : ranBox.checked ? `${I('sparkles')} Check my code` : `${I('lightbulb')} Get hints from the AI`; icons(); };
+  ranBox.onchange = label; label();
   ta.onkeydown = e => { if (e.key === 'Tab') { e.preventDefault(); const s = ta.selectionStart; ta.setRangeText('  ', s, ta.selectionEnd, 'end'); } };
   document.getElementById('check').onclick = async () => {
-    if (!document.getElementById('ran').checked) return fail(new Error('Tick the box to confirm your sketch compiled and ran on your board.'));
     const btn = document.getElementById('check'); btn.disabled = true;
-    btn.innerHTML = `<span class="spin"></span> ${unit.aiAllowed ? 'Checking your code…' : 'Sending…'}`;
+    btn.innerHTML = `<span class="spin"></span> ${!unit.aiAllowed ? 'Sending…' : ranBox.checked ? 'Checking your code…' : 'Finding some hints…'}`;
     try {
       const was = unit.state.codeDone;
-      unit.code = await call('submitCode', unit.id, ta.value, true);
+      unit.code = await call('submitCode', unit.id, ta.value, ranBox.checked);
       unit.history = [{ n: unit.code.tries, at: new Date().toISOString(), code: ta.value, result: unit.code.aiResult, feedback: unit.code.feedback }].concat(unit.history || []);
       if (unit.code.verified && !was) { unit.state.codeDone = true; celebrate(); toast('Code verified!'); }
       renderUnit(); reloadUnit();
-    } catch (e) { btn.disabled = false; btn.innerHTML = `${I('sparkles')} Try again`; icons(); fail(e); }
+    } catch (e) { btn.disabled = false; label(); fail(e); }
   };
   icons();
 }
