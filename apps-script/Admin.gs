@@ -441,7 +441,7 @@ function adminDeleteTool(id) {
 }
 
 // ---------- AI settings (admin) ----------
-const EDITABLE_SETTINGS = ['AI_CODE_CHECK', 'AI_THINKING', 'AI_FALLBACK_MODEL', 'PASS_PERCENT', 'CODE_COOLDOWN_SECONDS', 'AI_PROVIDER', 'GEMINI_MODEL', 'VERTEX_PROJECT',
+const EDITABLE_SETTINGS = ['AI_CODE_CHECK', 'AI_THINKING', 'AI_FALLBACK_MODEL', 'AI_SPEED_GUARD', 'PASS_PERCENT', 'CODE_COOLDOWN_SECONDS', 'AI_PROVIDER', 'GEMINI_MODEL', 'VERTEX_PROJECT',
                            'VERTEX_LOCATION', 'AI_DISCLOSURE', 'CREDIT', 'IMAGES_FOLDER_ID',
                            'COURSE_TITLE', 'COURSE_TAGLINE', 'LOGO_FILE_ID'];
 
@@ -561,6 +561,31 @@ function adminCompareAi() {
       result: r.ok ? AI_RESULT[r.status] : '', feedback: r.ok ? r.feedback.slice(0, 600) : '', current: model === cur && level === curLevel }));
   });
   return { unit: t.title, results: results };
+}
+
+/** How long real checks have been taking, per model (from the CodeHistory log), and whether the speed guard is active. */
+function adminAiSpeed() {
+  requireAdmin_();
+  const ss = course_();
+  historySheet_(ss);
+  const rows = readCols_(ss, 'CodeHistory', ['Submitted at', 'AI model', 'AI seconds', 'AI error'])
+    .filter(r => r['AI seconds'] !== '' && r['AI seconds'] !== null).slice(-30);
+  const by = {};
+  rows.forEach(r => {
+    const m = r['AI model'] || (r['AI error'] ? 'failed' : 'unknown');
+    const b = by[m] = by[m] || { model: m, checks: 0, total: 0, max: 0 };
+    const sec = Number(r['AI seconds']) || 0;
+    b.checks++; b.total += sec; b.max = Math.max(b.max, sec);
+  });
+  const cur = cfg('GEMINI_MODEL');
+  const c = CacheService.getScriptCache();
+  return {
+    current: cur, fallback: fallbackModel_(cur), guardOn: String(cfg('AI_SPEED_GUARD') || 'on').toLowerCase() !== 'off',
+    guarding: !!c.get('guard:' + cur), recentCurrent: recentSecs_(cur),
+    models: Object.keys(by).map(k => ({ model: k, checks: by[k].checks, avg: Math.round(by[k].total / by[k].checks * 10) / 10, max: by[k].max }))
+      .sort((a, b) => b.checks - a.checks),
+    last: rows.slice(-1).map(r => ({ model: r['AI model'], seconds: r['AI seconds'] }))[0] || null,
+  };
 }
 
 /** Save a model and thinking level (from the comparison, or the recommended fast setting). */

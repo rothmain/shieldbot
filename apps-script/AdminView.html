@@ -45,6 +45,8 @@
   .adm .urow.off .t { color:var(--muted); text-decoration:line-through; } .adm .urow .t { flex:1; }
   .adm .aitoggle { display:flex; gap:14px; align-items:center; padding:12px 14px; border-radius:10px; background:#f6f9fc; border:1px solid var(--line); margin-bottom:12px; }
   .adm .why { font-size:12px; color:var(--muted); display:block; }
+  .adm .warnbox, .adm .okbox { display:flex; gap:8px; align-items:flex-start; margin-top:8px; padding:9px 12px; border-radius:9px; color:var(--ink); }
+  .adm .warnbox { background:var(--accent-l); border:1px solid #f6d6a8; } .adm .okbox { background:var(--ok-l); border:1px solid #bfe6cd; }
   .adm .aitools { margin-top:18px; padding:14px 16px; border:1px solid var(--line); border-radius:12px; background:#f8fafc; }
   .adm table.aitab { margin:10px 0; } .adm table.aitab td, .adm table.aitab th { padding:6px 8px; }
   .adm table.aitab tr.best td { background:#e6f6ec; } .adm table.aitab .r { color:var(--ok); font-weight:600; } .adm table.aitab .w { color:#b42318; }
@@ -430,6 +432,9 @@ function aAi() {
         .map(([v, l]) => `<option value="${v}" ${String(s.AI_THINKING || 'minimal') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <span class="muted">How long the AI reasons before answering. If a model refuses a level, the app moves up one level automatically.</span></div>
     ${f('AI_FALLBACK_MODEL', 'Backup model', 'Used once if the main model is missing, busy or gives an empty reply')}
+    <div class="row"><label style="width:190px">Speed guard</label><select data-k="AI_SPEED_GUARD">
+      <option value="on" ${String(s.AI_SPEED_GUARD || 'on') !== 'off' ? 'selected' : ''}>On: if the main model keeps answering slowly, use the backup for 10 minutes</option>
+      <option value="off" ${String(s.AI_SPEED_GUARD) === 'off' ? 'selected' : ''}>Off: always use the main model</option></select></div>
     ${f('VERTEX_PROJECT', 'Vertex project ID', 'Vertex only')}
     ${f('VERTEX_LOCATION', 'Vertex region', 'northamerica-northeast1 keeps data in Canada')}
     <div class="row"><label style="width:190px">Gemini API key</label><input type="password" id="apiKey" placeholder="${s.apiKeySet ? 'A key is saved (hidden)' : 'Not set'}" style="flex:1;min-width:240px">
@@ -445,7 +450,7 @@ function aAi() {
     ${f('CREDIT', 'Content credit (footer)')}
     <p><button class="btn" id="sSave">Save settings</button><span class="msg" id="sMsg"></span></p>
     <div class="aitools"><b>Speed and reliability</b>
-      <p class="muted" style="margin:4px 0 10px">Every check is capped so it can't run past Apps Script's 60-second limit, and a slow or broken setting falls back to a fast model once. Use these to see the real numbers.</p>
+      <div id="aiSpeed" class="muted" style="margin:6px 0 10px">Loading recent check times…</div>
       <div class="row"><button class="btn ghost" id="tAi">${I('play')} Test current settings</button>
         <button class="btn ghost" id="cAi">${I('gauge')} Compare speeds</button>
         <button class="btn ghost" id="fAi">${I('zap')} Use fastest recommended</button></div>
@@ -503,6 +508,17 @@ function aAi() {
   document.getElementById('fAi').onclick = async e => {
     A.data.settings = await act(e.target, 'adminUseAi', '', ''); toast(`Now using ${A.data.settings.GEMINI_MODEL}, thinking minimal`); aAi();
   };
+  call('adminAiSpeed').then(sp => {
+    const el = document.getElementById('aiSpeed'); if (!el) return;
+    const cur = sp.models.find(m => m.model === sp.current || String(m.model).indexOf(sp.current.replace(/-latest$/, '')) === 0);
+    const slow = sp.models.filter(m => m.avg >= 15 && m.model !== 'failed');
+    el.innerHTML = (sp.models.length
+      ? `<b>Recent real checks</b> (last ${sp.models.reduce((n, m) => n + m.checks, 0)}): ` + sp.models.map(m => `${esc(m.model)}: ${m.checks} check${m.checks > 1 ? 's' : ''}, average <b>${m.avg} s</b>, slowest ${m.max} s`).join(' · ')
+      : 'No checks logged yet.')
+      + (slow.length ? `<div class="warnbox">${I('alert-triangle')} <span><b>${esc(slow.map(m => m.model).join(', '))}</b> ${slow.length > 1 ? 'have' : 'has'} been slow. That's waiting time at Google, not thinking. Press <b>Use fastest recommended</b> or <b>Compare speeds</b>.</span></div>` : '')
+      + (sp.guarding ? `<div class="okbox">${I('shield-check')} <span>Speed guard is on: checks are going to <b>${esc(sp.fallback)}</b> for a few minutes because <b>${esc(sp.current)}</b> has been slow.</span></div>` : '');
+    icons();
+  }).catch(() => {});
   call('adminListModels').then(list => {
     const dl = document.getElementById('aiModels'); if (!dl || !list.length) return;
     dl.innerHTML = list.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
