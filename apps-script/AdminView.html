@@ -45,6 +45,9 @@
   .adm .urow.off .t { color:var(--muted); text-decoration:line-through; } .adm .urow .t { flex:1; }
   .adm .aitoggle { display:flex; gap:14px; align-items:center; padding:12px 14px; border-radius:10px; background:#f6f9fc; border:1px solid var(--line); margin-bottom:12px; }
   .adm .why { font-size:12px; color:var(--muted); display:block; }
+  .adm .aitools { margin-top:18px; padding:14px 16px; border:1px solid var(--line); border-radius:12px; background:#f8fafc; }
+  .adm table.aitab { margin:10px 0; } .adm table.aitab td, .adm table.aitab th { padding:6px 8px; }
+  .adm table.aitab tr.best td { background:#e6f6ec; } .adm table.aitab .r { color:var(--ok); font-weight:600; } .adm table.aitab .w { color:#b42318; }
   .adm .exch small { white-space:nowrap; }
   .adm .explan { display:flex; gap:10px; align-items:center; background:var(--brand-l); color:var(--brand-d); border-radius:10px; padding:12px 14px; margin:14px 0; min-height:20px; }
   .adm .hist { display:flex; gap:12px; align-items:flex-end; height:150px; }
@@ -420,11 +423,13 @@ function aAi() {
     <div class="row"><label style="width:190px">Provider</label><select data-k="AI_PROVIDER">
       <option value="vertex" ${s.AI_PROVIDER === 'vertex' ? 'selected' : ''}>Vertex AI (board Google Cloud project)</option>
       <option value="gemini_api" ${s.AI_PROVIDER !== 'vertex' ? 'selected' : ''}>Gemini API key</option></select></div>
-    ${f('GEMINI_MODEL', 'Model')}
+    <div class="row"><label style="width:190px">Model</label><input type="text" data-k="GEMINI_MODEL" list="aiModels" value="${esc(s.GEMINI_MODEL)}" style="flex:1;min-width:240px">
+      <datalist id="aiModels"></datalist><span class="muted" id="aiModelsTxt">Flash-Lite models answer fastest.</span></div>
     <div class="row"><label style="width:190px">AI thinking</label><select data-k="AI_THINKING">
-      ${[['minimal', 'Minimal (fastest)'], ['low', 'Low (fast, recommended)'], ['medium', 'Medium'], ['high', 'High (slowest)'], ['default', 'Model default']]
-        .map(([v, l]) => `<option value="${v}" ${String(s.AI_THINKING || 'low') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      <span class="muted">How long the AI reasons before answering. Lower is much faster; hints for a lesson sketch rarely need more than Low.</span></div>
+      ${[['minimal', 'Minimal (fastest, recommended)'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High (slowest)'], ['default', 'Model default']]
+        .map(([v, l]) => `<option value="${v}" ${String(s.AI_THINKING || 'minimal') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <span class="muted">How long the AI reasons before answering. If a model refuses a level, the app moves up one level automatically.</span></div>
+    ${f('AI_FALLBACK_MODEL', 'Backup model', 'Used once if the main model is missing, busy or gives an empty reply')}
     ${f('VERTEX_PROJECT', 'Vertex project ID', 'Vertex only')}
     ${f('VERTEX_LOCATION', 'Vertex region', 'northamerica-northeast1 keeps data in Canada')}
     <div class="row"><label style="width:190px">Gemini API key</label><input type="password" id="apiKey" placeholder="${s.apiKeySet ? 'A key is saved (hidden)' : 'Not set'}" style="flex:1;min-width:240px">
@@ -439,7 +444,12 @@ function aAi() {
     ${f('AI_DISCLOSURE', 'AI disclosure (footer)')}
     ${f('CREDIT', 'Content credit (footer)')}
     <p><button class="btn" id="sSave">Save settings</button><span class="msg" id="sMsg"></span></p>
-    <p><button class="btn ghost" id="tAi">Test the AI code check</button></p><div id="tOut"></div></div>
+    <div class="aitools"><b>Speed and reliability</b>
+      <p class="muted" style="margin:4px 0 10px">Every check is capped so it can't run past Apps Script's 60-second limit, and a slow or broken setting falls back to a fast model once. Use these to see the real numbers.</p>
+      <div class="row"><button class="btn ghost" id="tAi">${I('play')} Test current settings</button>
+        <button class="btn ghost" id="cAi">${I('gauge')} Compare speeds</button>
+        <button class="btn ghost" id="fAi">${I('zap')} Use fastest recommended</button></div>
+      <div id="tOut"></div></div></div>
     <div class="card prompt"><h2 style="margin-top:0">AI prompts</h2>
       <p><button class="btn sm ghost" id="recP">Use recommended prompt (keeps a backup)</button></p>
       ${p.map((x, i) => `<h3>${esc(x.label || x.key)} <span class="muted">${esc(x.key)}</span></h3>
@@ -461,17 +471,49 @@ function aAi() {
   };
   const ck = document.getElementById('clrKey');
   if (ck) ck.onclick = async e => { if (!confirm('Remove the saved API key?')) return; A.data.settings = await act(e.target, 'adminClearApiKey'); aAi(); };
+  const triesHtml = tries => (tries || []).length ? `<table class="grid aitab"><tr><th>Try</th><th>Model</th><th>Thinking</th><th>Seconds</th><th>Thinking tokens</th><th>Reply tokens</th><th>Outcome</th></tr>
+    ${tries.map((t, i) => `<tr><td>${i + 1}</td><td>${esc(t.version || t.model)}</td><td>${esc(t.thinking)}</td><td>${esc(t.seconds)}</td><td>${esc(t.thoughts ?? '')}</td><td>${esc(t.reply ?? '')}</td>
+      <td>${t.error ? `<span class="w">${esc(t.error)}</span>` : `<span class="r">OK${t.finish && t.finish !== 'STOP' ? ' · ' + esc(t.finish) : ''}</span>`}</td></tr>`).join('')}</table>` : '';
+  const timer = (o, msg) => { const t0 = Date.now(); o.innerHTML = `<p class="muted"><span class="spin dark"></span> ${msg} <b id="tSec">0</b> s</p>`;
+    const h = setInterval(() => { const el = document.getElementById('tSec'); if (!el) return clearInterval(h); el.textContent = Math.round((Date.now() - t0) / 1000); }, 500); return h; };
   document.getElementById('tAi').onclick = async e => {
-    const o = document.getElementById('tOut'); o.innerHTML = '<p class="muted">Testing… (save settings first if you changed them)</p>';
-    try { const r = await act(e.target, 'adminTestAi'); o.innerHTML = `<p><strong>${esc(r.result)}</strong> <span class="muted">(test using ${esc(r.unit)} with a deliberate mistake)</span></p>
-      <p class="muted">The AI took <b>${esc(r.seconds)} seconds</b> · model ${esc(r.model)} · thinking ${esc(r.thinking)}</p><div class="ai-box">${md(r.feedback)}</div>`; }
-    catch (err) { o.innerHTML = `<p class="err">${esc(err.message || err)}</p>`; }
+    const o = document.getElementById('tOut'), h = timer(o, 'Running a real code check with the saved settings…');
+    try { const r = await act(e.target, 'adminTestAi'); clearInterval(h);
+      o.innerHTML = r.ok
+        ? `<p><strong>${esc(r.result)}</strong> in <b>${esc(r.seconds)} s</b> <span class="muted">(test sketch from ${esc(r.unit)} with a deliberate mistake)</span></p>${triesHtml(r.tries)}<div class="ai-box">${md(r.feedback)}</div>`
+        : `<p class="err"><b>The check failed.</b> ${esc(r.error)}</p>${triesHtml(r.tries)}<p class="muted">Try "Compare speeds" to find a setting that works, or "Use fastest recommended".</p>`; }
+    catch (err) { clearInterval(h); o.innerHTML = `<p class="err">${esc(err.message || err)}</p>`; }
   };
+  document.getElementById('cAi').onclick = async e => {
+    const o = document.getElementById('tOut'), h = timer(o, 'Trying several models and thinking levels, one after another. This can take a minute or two…');
+    try { const r = await act(e.target, 'adminCompareAi'); clearInterval(h);
+      const best = r.results.filter(x => x.ok).sort((a, b) => a.seconds - b.seconds)[0];
+      o.innerHTML = `<p class="muted">Same test sketch (${esc(r.unit)}) for each setting. Fastest working setting is highlighted.</p>
+        <table class="grid aitab"><tr><th>Model</th><th>Thinking</th><th>Seconds</th><th>Thinking tokens</th><th>Result</th><th></th></tr>
+        ${r.results.map((x, i) => `<tr class="${x === best ? 'best' : ''}"><td>${esc(x.version || x.model)}${x.current ? ' <span class="pill wait">current</span>' : ''}</td><td>${esc(x.thinking)}</td>
+          <td><b>${esc(x.seconds ?? '')}</b></td><td>${esc(x.thoughts ?? '')}</td>
+          <td>${x.ok ? `<span class="r">${esc(x.result)}</span> <a href="#" class="seeFb" data-i="${i}">see feedback</a>` : `<span class="w">${esc(x.error)}</span>`}</td>
+          <td>${x.ok && !x.current ? `<button class="btn sm useAi" data-i="${i}">Use this</button>` : ''}</td></tr>
+          <tr class="fbrow" id="fb${i}" style="display:none"><td colspan="6"><div class="ai-box">${md(x.feedback || '')}</div></td></tr>`).join('')}</table>`;
+      o.querySelectorAll('.seeFb').forEach(a => a.onclick = ev => { ev.preventDefault(); const row = document.getElementById('fb' + a.dataset.i); row.style.display = row.style.display ? '' : 'none'; });
+      o.querySelectorAll('.useAi').forEach(b => b.onclick = async () => { const x = r.results[b.dataset.i];
+        A.data.settings = await act(b, 'adminUseAi', x.model, x.thinking); toast(`Now using ${x.model}, thinking ${x.thinking}`); aAi(); });
+    } catch (err) { clearInterval(h); o.innerHTML = `<p class="err">${esc(err.message || err)}</p>`; }
+  };
+  document.getElementById('fAi').onclick = async e => {
+    A.data.settings = await act(e.target, 'adminUseAi', '', ''); toast(`Now using ${A.data.settings.GEMINI_MODEL}, thinking minimal`); aAi();
+  };
+  call('adminListModels').then(list => {
+    const dl = document.getElementById('aiModels'); if (!dl || !list.length) return;
+    dl.innerHTML = list.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
+    document.getElementById('aiModelsTxt').textContent = `${list.length} models available to this key. Flash-Lite models answer fastest.`;
+  }).catch(() => {});
   document.getElementById('recP').onclick = async e => { A.data.prompts = await act(e.target, 'adminUseRecommendedPrompt'); aAi(); };
   pane().querySelectorAll('.pSave').forEach(b => b.onclick = async () => {
     const i = Number(b.dataset.p), t = pane().querySelector(`textarea[data-p="${i}"]`).value;
     await act(b, 'adminSavePrompt', p[i].key, t); p[i].text = t; document.getElementById('pm' + i).textContent = 'Saved.';
   });
+  icons();
 }
 
 // ---------- Staff (admin) ----------

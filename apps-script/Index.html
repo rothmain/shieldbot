@@ -185,6 +185,9 @@
   .fbform textarea { width:100%; min-height:70px; border:1px solid var(--line); border-radius:10px; padding:10px; font:15px/1.4 Inter, sans-serif; }
   /* students type code themselves: lesson code can't be selected or copied */
   body.protect pre, body.protect code { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+  .checking { display:flex; gap:12px; align-items:flex-start; margin-top:12px; padding:12px 14px; border-radius:12px; background:var(--brand-l); color:var(--brand-d); }
+  .checking .spin { margin-top:3px; flex:none; } .checking .sec { font:600 13px 'JetBrains Mono', monospace; color:var(--brand); margin-left:6px; }
+  .checking small { display:block; color:var(--muted); margin-top:2px; }
   .typenote { display:flex; gap:8px; align-items:center; font-size:13px; color:var(--muted); margin:-4px 0 10px; }
   #pvbar { display:none; background:linear-gradient(90deg,#fff3e2,#ffe7c4); border-bottom:1px solid #f6d6a8; }
   #pvbar.on { display:block; }
@@ -590,8 +593,9 @@ async function refreshState() { try { dash = await call('getDashboard'); } catch
 // ---------- code check ----------
 function codeStatus(c) {
   if (!c) return '';
-  const tries = `${c.tries} ${c.tries == 1 ? 'try' : 'tries'}`;
+  const tries = `${c.tries} ${c.tries == 1 ? 'try' : 'tries'}${c.seconds ? ' · checked in ' + c.seconds + ' s' : ''}`;
   const s = c.decision === 'Approved' ? ['ok', 'badge-check', 'Approved by your teacher', tries]
+    : /^AI unavailable/.test(c.aiResult || '') ? ['todo', 'wifi-off', 'The AI helper couldn\'t answer this time', tries + ' · your code is saved. Try again in a minute, or your teacher will review it']
     : c.decision === 'Rejected' ? ['todo', 'pencil', 'Your teacher asked for a little more work', tries]
     : c.decision === 'Pending' ? ['wait', 'hourglass', 'Waiting for your teacher to review', tries]
     : c.verified ? ['ok', 'check-circle-2', 'Looks complete. Nice work!', tries]
@@ -599,6 +603,52 @@ function codeStatus(c) {
     : ['todo', 'wrench', 'More work needed', tries + ' · read the hints below and try again'];
   return `<div class="status ${s[0]}"><div class="ic">${I(s[1])}</div><div><b>${s[2]}</b><small>${s[3]}</small></div></div>`;
 }
+// ---------- a code check in progress ----------
+// The check runs on the server whether or not the student stays on this tab, so they can keep reading while they wait.
+let pendingCheck = null;
+async function startCheck(code, ran) {
+  if (pendingCheck) return;
+  const u = unit, was = u.state.codeDone;
+  pendingCheck = { unitId: u.id, started: Date.now(), ai: u.aiAllowed, help: !ran, draft: code };
+  showChecking();
+  try {
+    const r = await call('submitCode', u.id, code, ran);
+    u.code = r;
+    u.history = [{ n: (u.history && u.history[0] ? Number(u.history[0].n) + 1 : 1), at: new Date().toISOString(), code: code, result: r.aiResult, feedback: r.feedback }].concat(u.history || []);
+    pendingCheck = null;
+    if (r.verified && !was) { u.state.codeDone = true; celebrate(); toast('Code verified!'); }
+    if (unit === u && tab === 'code' && view.name === 'unit') { renderUnit(); }
+    else toast(u.aiAllowed ? `Your code check for "${u.title}" is ready` : 'Your code was sent to your teacher');
+    reloadUnit();
+  } catch (e) {
+    pendingCheck = null;
+    if (unit === u && tab === 'code') renderUnit();
+    fail(e);
+  }
+}
+function showChecking() {
+  const btn = document.getElementById('check'), box = document.getElementById('checking');
+  if (!btn || !box || !pendingCheck) return;
+  btn.disabled = true;
+  btn.innerHTML = `<span class="spin"></span> ${!pendingCheck.ai ? 'Sending…' : pendingCheck.help ? 'Finding some hints…' : 'Checking your code…'}`;
+  if (pendingCheck.draft && !document.getElementById('code').value) document.getElementById('code').value = pendingCheck.draft;
+  const stages = pendingCheck.ai
+    ? [[0, 'Saving your code'], [2, 'Reading your sketch'], [6, pendingCheck.help ? 'Thinking up some hints' : 'Comparing it with the lesson'],
+       [20, 'Still working. The AI is busy right now'], [45, 'Taking longer than usual. Your code is already saved']]
+    : [[0, 'Saving your code and sending it to your teacher']];
+  const tick = () => {
+    const b = document.getElementById('checking');
+    if (!b || !pendingCheck) return clearInterval(window._chkT);
+    const sec = Math.floor((Date.now() - pendingCheck.started) / 1000);
+    const msg = stages.filter(st => sec >= st[0]).pop()[1];
+    b.innerHTML = `<span class="spin dark"></span><div><b>${esc(msg)}…</b> <span class="sec">${sec} s</span>
+      <small>${pendingCheck.ai ? 'Usually under 15 seconds. You can switch to the Learn tab while you wait; we\'ll let you know when it\'s ready.' : ''}</small></div>`;
+  };
+  document.querySelectorAll('#pane .ai-box').forEach(b => b.style.opacity = '.45');   // the old feedback, while new feedback is on its way
+  box.style.display = ''; tick();
+  clearInterval(window._chkT); window._chkT = setInterval(tick, 500);
+}
+
 function renderCode() {
   const c = unit.code, pane = document.getElementById('pane');
   const intro = unit.aiAllowed
@@ -610,25 +660,17 @@ function renderCode() {
     <textarea class="code" id="code" spellcheck="false" placeholder="void setup() {&#10;  &#10;}&#10;&#10;void loop() {&#10;  &#10;}">${esc(c ? c.code : '')}</textarea>
     <label class="confirm"><input type="checkbox" id="ran"> My sketch compiled and ran on my board</label>
     <button class="btn" id="check"></button>
-    ${c && c.feedback ? `<div class="ai-box"><p class="ai-label">${I('bot')} AI-generated guidance · your teacher can review and change this result</p><div class="lesson" style="font-size:15px">${md(c.feedback)}</div></div>` : ''}
+    <div class="checking" id="checking" style="display:none"></div>
+    ${c && c.feedback && !/^AI unavailable/.test(c.aiResult || '') ? `<div class="ai-box"><p class="ai-label">${I('bot')} AI-generated guidance · your teacher can review and change this result</p><div class="lesson" style="font-size:15px">${md(c.feedback)}</div></div>` : ''}
     </div>
     ${unit.history && unit.history.length > 1 ? `<h3>${I('history')} Earlier attempts</h3>` + unit.history.slice(1).map(h => `<details class="hist"><summary>Attempt ${h.n} · ${esc(h.result || '')} · ${esc(String(h.at).slice(0, 16).replace('T', ' '))}</summary><pre>${esc(h.code)}</pre>${h.feedback ? `<div class="lesson" style="font-size:14px">${md(h.feedback)}</div>` : ''}</details>`).join('') : ''}`;
   const ta = document.getElementById('code'), ranBox = document.getElementById('ran'), chk = document.getElementById('check');
-  const label = () => { chk.innerHTML = !unit.aiAllowed ? `${I('send')} Send to my teacher`
+  const label = () => { if (pendingCheck && pendingCheck.unitId === unit.id) return; chk.innerHTML = !unit.aiAllowed ? `${I('send')} Send to my teacher`
       : ranBox.checked ? `${I('sparkles')} Check my code` : `${I('lightbulb')} Get hints from the AI`; icons(); };
   ranBox.onchange = label; label();
   ta.onkeydown = e => { if (e.key === 'Tab') { e.preventDefault(); const s = ta.selectionStart; ta.setRangeText('  ', s, ta.selectionEnd, 'end'); } };
-  document.getElementById('check').onclick = async () => {
-    const btn = document.getElementById('check'); btn.disabled = true;
-    btn.innerHTML = `<span class="spin"></span> ${!unit.aiAllowed ? 'Sending…' : ranBox.checked ? 'Checking your code…' : 'Finding some hints…'}`;
-    try {
-      const was = unit.state.codeDone;
-      unit.code = await call('submitCode', unit.id, ta.value, ranBox.checked);
-      unit.history = [{ n: unit.code.tries, at: new Date().toISOString(), code: ta.value, result: unit.code.aiResult, feedback: unit.code.feedback }].concat(unit.history || []);
-      if (unit.code.verified && !was) { unit.state.codeDone = true; celebrate(); toast('Code verified!'); }
-      renderUnit(); reloadUnit();
-    } catch (e) { btn.disabled = false; label(); fail(e); }
-  };
+  document.getElementById('check').onclick = () => startCheck(ta.value, ranBox.checked);
+  if (pendingCheck && pendingCheck.unitId === unit.id) showChecking();
   icons();
 }
 

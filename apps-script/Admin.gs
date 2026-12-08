@@ -441,7 +441,7 @@ function adminDeleteTool(id) {
 }
 
 // ---------- AI settings (admin) ----------
-const EDITABLE_SETTINGS = ['AI_CODE_CHECK', 'AI_THINKING', 'PASS_PERCENT', 'CODE_COOLDOWN_SECONDS', 'AI_PROVIDER', 'GEMINI_MODEL', 'VERTEX_PROJECT',
+const EDITABLE_SETTINGS = ['AI_CODE_CHECK', 'AI_THINKING', 'AI_FALLBACK_MODEL', 'PASS_PERCENT', 'CODE_COOLDOWN_SECONDS', 'AI_PROVIDER', 'GEMINI_MODEL', 'VERTEX_PROJECT',
                            'VERTEX_LOCATION', 'AI_DISCLOSURE', 'CREDIT', 'IMAGES_FOLDER_ID',
                            'COURSE_TITLE', 'COURSE_TAGLINE', 'LOGO_FILE_ID'];
 
@@ -488,15 +488,93 @@ function adminUseRecommendedPrompt() {
   return readTable_(course_(), 'Prompts').map(p => ({ key: p['Prompt key'], label: p['Label'], text: p['Prompt text'] }));
 }
 
-/** Runs the same test as the sheet menu and returns the result to the page. */
-function adminTestAi() {
-  requireAdmin_();
+// ---------- AI diagnostics ----------
+/** A small, known test: the first lesson sketch with one deliberate mistake (Serial -> serial). */
+function aiTestCase_() {
   const unit = readTable_(course_(), 'Units').find(u => extractCodeBlocks_(String(u['Content (Markdown)'])).length);
   if (!unit) throw new Error('No unit with example code to test with.');
   const ref = extractCodeBlocks_(String(unit['Content (Markdown)']));
-  const broken = ref[0].replace(/Serial\.begin/, 'serial.begin');
-  const r = evaluateCode_(stripComments_(broken), ref.join('\n\n---\n\n'), unit['Title'], true);
-  return { unit: unit['Title'], result: AI_RESULT[r.status], feedback: r.feedback, seconds: r.seconds, model: cfg('GEMINI_MODEL'), thinking: cfg('AI_THINKING') };
+  return { title: unit['Title'], code: stripComments_(ref[0].replace(/Serial\.begin/, 'serial.begin')), ref: ref.join('\n\n---\n\n'),
+           task: lessonTask_(String(unit['Content (Markdown)'] || '')) };
+}
+
+/** Runs one real code check with the saved settings and reports exactly what happened, including any error. */
+function adminTestAi() {
+  requireAdmin_();
+  const t = aiTestCase_();
+  const base = { unit: t.title, model: cfg('GEMINI_MODEL'), thinking: cfg('AI_THINKING') };
+  try {
+    const r = evaluateCode_(t.code, t.ref, t.title, true, t.task);
+    return Object.assign(base, { ok: true, result: AI_RESULT[r.status], feedback: r.feedback, seconds: r.seconds, diag: r.diag, tries: r.tries });
+  } catch (e) {
+    return Object.assign(base, { ok: false, error: e.detail || e.message, tries: e.tries || [] });
+  }
+}
+
+/** Gemini models this key can use for text, fastest families first (cached for 6 hours). Null for Vertex. */
+function availableModels_() {
+  if (cfg('AI_PROVIDER') === 'vertex' || !cfg('GEMINI_API_KEY')) return null;
+  const cache = CacheService.getScriptCache(), hit = cache.get('aiModels');
+  if (hit) return JSON.parse(hit);
+  const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000',
+    { headers: { 'x-goog-api-key': cfg('GEMINI_API_KEY') }, muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) return null;
+  const rank = id => /flash-lite/.test(id) ? 0 : /flash/.test(id) ? 1 : /pro/.test(id) ? 2 : 3;
+  const list = (JSON.parse(res.getContentText()).models || [])
+    .filter(m => (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0)
+    .map(m => ({ id: String(m.name).replace(/^models\//, ''), name: m.displayName || '' }))
+    .filter(m => /^gemini-/.test(m.id) && !/(image|tts|audio|live|embedding|computer|robotics|nano|veo|imagen|aqa|exp)/i.test(m.id))
+    .sort((a, b) => rank(a.id) - rank(b.id) || (a.id < b.id ? 1 : -1));
+  cache.put('aiModels', JSON.stringify(list), 21600);
+  return list;
+}
+
+function adminListModels() {
+  requireAdmin_();
+  return availableModels_() || [];
+}
+
+/**
+ * Runs the same test sketch through several model and thinking settings, one after another, and reports the time,
+ * thinking tokens and any error for each, so the fastest setting that works can be picked with real numbers.
+ */
+function adminCompareAi() {
+  requireAdmin_();
+  if (cfg('AI_PROVIDER') !== 'vertex' && !cfg('GEMINI_API_KEY')) throw new Error('Save an API key first.');
+  const t = aiTestCase_();
+  const prompt = aiPrompt_(t.code, t.ref, t.title, true, t.task);
+  const avail = availableModels_();
+  const has = id => !avail || avail.some(m => m.id === id);
+  const cur = cfg('GEMINI_MODEL'), curLevel = String(cfg('AI_THINKING') || 'default').toLowerCase();
+  const newestFlash = avail ? (avail.find(m => /flash/.test(m.id) && !/lite|preview|latest/.test(m.id)) || {}).id : null;
+  const combos = [[cur, curLevel], [cur, 'minimal'], [cur, 'low']]
+    .concat(AI_FAST_MODELS.filter(has).slice(0, 2).map(m => [m, 'minimal']))
+    .concat(newestFlash && newestFlash !== cur ? [[newestFlash, 'low']] : []);
+  const seen = {}, results = [], started = Date.now();
+  combos.forEach(([model, level]) => {
+    const key = model + '|' + level;
+    if (seen[key] || !model) return;
+    seen[key] = true;
+    if ((Date.now() - started) / 1000 > 200) { results.push({ model: model, thinking: level, ok: false, error: 'Skipped (out of time)' }); return; }
+    const r = aiCall_(model, level === 'default' ? '' : level, prompt);
+    results.push(Object.assign({}, r.diag, { thinking: level, ok: r.ok, error: r.error || '',
+      result: r.ok ? AI_RESULT[r.status] : '', feedback: r.ok ? r.feedback.slice(0, 600) : '', current: model === cur && level === curLevel }));
+  });
+  return { unit: t.title, results: results };
+}
+
+/** Save a model and thinking level (from the comparison, or the recommended fast setting). */
+function adminUseAi(model, thinking) {
+  requireAdmin_();
+  const props = PropertiesService.getScriptProperties();
+  if (!model) {   // recommended: the first fast model this key can use, thinking minimal
+    const avail = availableModels_();
+    model = AI_FAST_MODELS.find(m => !avail || avail.some(x => x.id === m)) || AI_FAST_MODELS[0];
+    thinking = 'minimal';
+  }
+  props.setProperty('GEMINI_MODEL', String(model));
+  props.setProperty('AI_THINKING', String(thinking || 'minimal'));
+  return adminSettings_();
 }
 
 // ---------- staff (admin) ----------
