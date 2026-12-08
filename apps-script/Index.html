@@ -191,6 +191,11 @@
   #pvbar .in { max-width:1120px; margin:0 auto; padding:9px 20px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; font-size:14px; color:#7a4608; }
   #pvbar .in b { color:#5c3405; } #pvbar .sp { flex:1; }
   #pvbar button { border:1px solid #e9b36c; background:#fff; color:#7a4608; border-radius:8px; padding:5px 11px; font:600 13px Inter; cursor:pointer; display:inline-flex; gap:6px; align-items:center; }
+  /* "Find it in the lesson": a whole section is marked, never a single sentence */
+  .lesson .area { background:#fff8e6; box-shadow:14px 0 0 #fff8e6; border-left:4px solid var(--accent); padding:7px 0 7px 12px; margin:0 0 0 -16px; }
+  .lesson .area-top { border-top-left-radius:6px; padding-top:12px; margin-top:14px; } .lesson .area-end { border-bottom-left-radius:6px; padding-bottom:12px; margin-bottom:14px; }
+  .lesson .area-top::before { content:'Read this part again'; display:block; font:700 12px Inter, sans-serif; color:var(--warn); text-transform:uppercase; letter-spacing:.04em; margin-bottom:4px; }
+  .exp.miss { background:var(--accent-l); }
   @media (max-width:640px) { .brand .t { display:none; } .hero { flex-wrap:wrap; } .hero .go { margin-left:0; } }
 </style>
 </head>
@@ -442,15 +447,38 @@ function renderLesson(highlightText) {
 }
 
 /** Scroll to the part of the lesson that best matches a quiz explanation. */
-function highlightInLesson(text) {
-  const words = new Set(String(text).toLowerCase().match(/[a-z][a-z0-9]{3,}/g) || []);
-  let best = null, bestScore = 0;
-  document.querySelectorAll('#lessonBody p, #lessonBody li, #lessonBody td, #lessonBody h2, #lessonBody h3').forEach(el => {
-    const w = String(el.textContent).toLowerCase().match(/[a-z][a-z0-9]{3,}/g) || [];
-    const sc = w.filter(x => words.has(x)).length / Math.sqrt(w.length + 4);
-    if (sc > bestScore) { bestScore = sc; best = el; }
+/**
+ * Send the student back to the part of the lesson that covers a question. It matches the question and ALL its
+ * options equally (the page doesn't know the right answer), then marks the whole section around the best match
+ * (heading to next heading), or a few paragraphs around it if the section is long. Never a single sentence.
+ */
+const STOP = new Set('what which when where does this that with from have will your their there would could should about into than then they them these those because value values using used code sketch arduino following true false none above below'.split(' '));
+function lessonArea(text) {
+  const body = document.getElementById('lessonBody');
+  if (!body) return null;
+  const words = new Set((String(text).toLowerCase().match(/[a-z_][a-z0-9_]{2,}/g) || []).filter(w => !STOP.has(w)));
+  const blocks = [...body.children].filter(el => !el.classList.contains('fbform'));
+  let best = -1, bestScore = 0;
+  blocks.forEach((el, i) => {
+    const w = String(el.textContent).toLowerCase().match(/[a-z_][a-z0-9_]{2,}/g) || [];
+    const sc = new Set(w.filter(x => words.has(x))).size / Math.sqrt(w.length + 8);
+    if (sc > bestScore) { bestScore = sc; best = i; }
   });
-  if (best) { best.classList.add('hl'); best.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => best.classList.remove('hl'), 4000); }
+  if (best < 0) return null;
+  const isHead = el => /^H[1-4]$/.test(el.tagName);
+  let a = best, b = best;
+  while (a > 0 && !isHead(blocks[a])) a--;
+  while (b < blocks.length - 1 && !isHead(blocks[b + 1])) b++;
+  if (b - a + 1 > 7) { a = Math.max(a, best - 2); b = Math.min(b, best + 2); }   // long section: a few paragraphs around it
+  return blocks.slice(a, b + 1);
+}
+function highlightInLesson(text) {
+  const area = lessonArea(text);
+  if (!area || !area.length) return toast('Re-read the lesson above, then try the quiz again.');
+  document.querySelectorAll('#lessonBody .area').forEach(el => el.classList.remove('area', 'area-top', 'area-end'));
+  area.forEach(el => el.classList.add('area'));
+  area[0].classList.add('area-top'); area[area.length - 1].classList.add('area-end');
+  window.scrollTo({ top: area[0].getBoundingClientRect().top + window.scrollY - 90, behavior: 'smooth' });
 }
 
 // ---------- quiz (instant feedback per question) ----------
@@ -463,7 +491,7 @@ function renderQuiz() {
     const passed = q.lastScore >= u.passPercent;
     pane.innerHTML = `<div class="card result">${ring(q.lastScore, passed ? '#1f9d55' : '#f39c1f')}
       <h2>${passed ? 'Quiz passed!' : 'Almost there'}</h2>
-      <p>${passed ? `You scored ${q.lastScore}%. ` : `You need ${u.passPercent}% to move on. Read the explanations, then try again. `}Best score: ${q.bestScore}% · ${q.completed} attempt${q.completed > 1 ? 's' : ''}</p>
+      <p>${passed ? `You scored ${q.lastScore}%. ` : `You need ${u.passPercent}% to move on. Use "Find it in the lesson" on the ones you missed, re-read those parts, then try again. `}Best score: ${q.bestScore}% · ${q.completed} attempt${q.completed > 1 ? 's' : ''}</p>
       <button class="btn" id="retake">${I('rotate-ccw')} ${passed ? 'Retake quiz' : 'Try again'}</button></div>
       ${Object.keys(q.lastAnswers).length ? `<h3>Your last answers</h3>` + questionsHtml(q.lastAnswers, true) : ''}`;
     document.getElementById('retake').onclick = () => { quizMode = 'take'; unit.quiz.inProgress = {}; renderQuiz(); };
@@ -501,11 +529,13 @@ function questionsHtml(answers, review) {
     return `<div class="q ${r ? (r.isCorrect ? 'right' : 'wrong') : ''}"><div class="text"><span class="qn">${i + 1}.</span><span>${esc(qq.text)}</span></div>
       ${['A', 'B', 'C', 'D'].filter(k => qq.options[k] !== '' && qq.options[k] != null).map(k => {
         let cls = '';
-        if (r) cls = k === r.correct ? 'correct' : (k === r.selected ? 'chosen-wrong' : '');
+        if (r) cls = r.isCorrect && k === r.selected ? 'correct' : (k === r.selected ? 'chosen-wrong' : '');
         return `<button class="opt ${cls}" data-q="${esc(qq.id)}" data-l="${k}" ${r || review ? 'disabled' : ''}><span class="L">${k}</span><span>${esc(qq.options[k])}</span></button>`;
       }).join('')}
-      ${r ? `<div class="exp">${I(r.isCorrect ? 'check-circle-2' : 'lightbulb')}<span>${r.isCorrect ? '<b>Correct.</b> ' : '<b>Not quite.</b> '}${esc(r.explanation || '')}</span>
-        <span class="lk" data-x="${esc(qq.text + ' ' + (r.explanation || ''))}">${I('book-open')} Review in lesson</span></div>` : ''}</div>`;
+      ${r ? (r.isCorrect
+        ? `<div class="exp">${I('check-circle-2')}<span><b>Correct.</b> ${esc(r.explanation || '')}</span></div>`
+        : `<div class="exp miss">${I('search')}<span><b>Not quite.</b> The answer is in the lesson. Find the part that covers this, re-read it, and you'll have it for next time.</span>
+           <span class="lk" data-x="${esc(qq.text + ' ' + Object.values(qq.options).join(' '))}">${I('book-open')} Find it in the lesson</span></div>`) : ''}</div>`;
   }).join('');
 }
 function wireExplain() {

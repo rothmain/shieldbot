@@ -421,8 +421,7 @@ function quizState_(me, unitId, qs) {
                                                 Number(r['Attempt #']) === attemptNo && byQ[r['Question ID']])
       .forEach(r => {
         const q = byQ[r['Question ID']];
-        out[r['Question ID']] = { selected: r['Selected'], isCorrect: r['Correct?'] === true,
-                                  correct: String(q['Correct']).trim().toUpperCase(), explanation: q['Explanation'] || '' };
+        out[r['Question ID']] = shownAnswer_(r['Selected'], r['Correct?'] === true, q);
       });
     return out;
   };
@@ -431,6 +430,16 @@ function quizState_(me, unitId, qs) {
     bestScore: attempts.length ? Math.max.apply(null, attempts.map(a => Number(a['Score']))) : null,
     inProgress: answers(n + 1), lastAnswers: n ? answers(n) : {},
   };
+}
+
+/**
+ * What the student sees after answering. A right answer shows the explanation. A wrong answer shows neither the
+ * correct option nor the explanation: the page sends the student back to the part of the lesson to re-read instead.
+ */
+function shownAnswer_(selected, isCorrect, q) {
+  return isCorrect
+    ? { selected: selected, isCorrect: true, correct: selected, explanation: q['Explanation'] || '' }
+    : { selected: selected, isCorrect: false };
 }
 
 // ---------- dashboard ----------
@@ -613,7 +622,7 @@ function answerQuestion(unitId, questionId, choice, seconds) {
     const correct = String(q['Correct']).trim().toUpperCase();
     let rec = st.inProgress[questionId];
     if (!rec) {   // first answer counts; clicking again doesn't change it
-      rec = { selected: choice, isCorrect: choice === correct, correct: correct, explanation: q['Explanation'] || '' };
+      rec = shownAnswer_(choice, choice === correct, q);
       appendRow_(ss, 'QuizResponses', { 'Student ID': me.id, 'Question ID': questionId, 'Unit ID': unitId, 'Selected': choice,
         'Correct?': rec.isCorrect, 'Answered at': new Date(), 'Seconds taken': Number(seconds) || '', 'Attempt #': st.current });
       st.inProgress[questionId] = rec;
