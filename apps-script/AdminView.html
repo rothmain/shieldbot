@@ -180,7 +180,7 @@ function aStudents() {
         <td>${esc(s.email)}</td><td>${esc(s.id)}</td>
         <td><select class="sClass">${classOptions(s.classCode)}</select></td>
         <td><label><input type="checkbox" class="sConsent" ${s.consent ? 'checked' : ''}> Yes</label></td>
-        <td>${s.unitsDone}/${d.countable}${s.unlockedAll ? ' <span class="pill wait" title="All activities unlocked">all unlocked</span>' : ''}</td><td>${s.avgScore === null ? '' : s.avgScore + '%'}</td>
+        <td>${s.unitsDone}/${s.countable ?? d.countable}${s.unlockedAll ? ' <span class="pill wait" title="All activities unlocked">all unlocked</span>' : ''}</td><td>${s.avgScore === null ? '' : s.avgScore + '%'}</td>
         <td><button class="btn sm ghost sOpen">Open</button></td></tr>`).join('')}
     </tbody></table></div>
     ${st.length ? '' : '<p class="muted">No students match.</p>'}</div>
@@ -601,21 +601,25 @@ async function examResults(e) {
   icons();
 }
 
-// ---------- Activities (show / hide) ----------
+// ---------- Activities (show / hide, per class) ----------
 function aActivities() {
   const d = A.data, chs = d.chapters && d.chapters.length ? d.chapters : [{ id: null, title: 'Activities' }];
+  if (!d.classes.length) { pane().innerHTML = '<div class="card"><p class="muted" style="margin:0">Activities are shown or hidden for each class. Create a class on the Classes tab first.</p></div>'; return; }
+  if (!A.actClass || !d.classes.some(c => c.code === A.actClass)) A.actClass = d.classes[0].code;
+  const cls = d.classes.find(c => c.code === A.actClass), hidden = new Set((cls.hidden || []).map(Number));
   const inCh = ch => d.units.filter(u => ch.id === null || u.chapterId === ch.id);
-  const hidden = d.units.filter(u => !u.enabled).length;
-  pane().innerHTML = `<div class="card"><p class="muted" style="margin:0">Hidden activities disappear from the student course and are skipped in the unlock order, so the next activity opens straight after the one before. Students keep any work they've done. You'll still see hidden activities (marked "Hidden from students") so you can check them. ${hidden ? `<b>${hidden} hidden now.</b>` : ''}</p></div>
+  pane().innerHTML = `<div class="card"><div class="row" style="margin:0 0 8px">${d.classes.map(c => `<button class="btn sm ${c.code === A.actClass ? '' : 'ghost'} aCls" data-c="${esc(c.code)}">${esc(c.name || c.code)}${(c.hidden || []).length ? ` · ${c.hidden.length} hidden` : ''}</button>`).join('')}</div>
+      <p class="muted" style="margin:0">Choose what <b>${esc(cls.name || cls.code)}</b> sees. Hidden activities disappear for this class and are skipped in its unlock order; students keep any work they've done. Other classes aren't affected. Use "View as a student" and pick this class to check it.</p></div>
     ${chs.map((ch, ci) => { const us = inCh(ch); if (!us.length) return '';
-      const on = us.filter(u => u.enabled).length;
+      const on = us.filter(u => !hidden.has(u.id)).length;
       return `<div class="card"><div class="row" style="justify-content:space-between;margin:0 0 4px"><h2 style="margin:0">${ch.id === null ? '' : `Chapter ${ci + 1}: `}${esc(ch.title)} <span class="muted">${on} of ${us.length} shown</span></h2>
         <span><button class="btn sm ghost chOn" data-c="${ci}">Show all</button> <button class="btn sm ghost chOff" data-c="${ci}">Hide all</button></span></div>
-        ${us.map(u => `<div class="urow ${u.enabled ? '' : 'off'}"><label class="sw"><input type="checkbox" class="uOn" data-u="${u.id}" ${u.enabled ? 'checked' : ''}><span></span></label>
+        ${us.map(u => `<div class="urow ${hidden.has(u.id) ? 'off' : ''}"><label class="sw"><input type="checkbox" class="uOn" data-u="${u.id}" ${hidden.has(u.id) ? '' : 'checked'}><span></span></label>
           <span class="t">${esc(u.title)}</span><span class="muted">${u.questionCount ? u.questionCount + ' quiz questions' : 'no quiz'}${u.requiresCode ? ' · code check' : ''}</span></div>`).join('')}</div>`; }).join('')}`;
+  pane().querySelectorAll('.aCls').forEach(b => b.onclick = () => { A.actClass = b.dataset.c; aActivities(); });
   const save = async (ids, on, el) => {
-    try { await call('adminSetUnitsEnabled', ids, on); ids.forEach(id => { const u = d.units.find(x => x.id == id); if (u) u.enabled = on; });
-          toast(on ? 'Shown to students' : 'Hidden from students'); aActivities(); }
+    try { cls.hidden = await call('adminSetUnitsEnabled', ids, on, cls.code);
+          toast(on ? `Shown to ${cls.name || cls.code}` : `Hidden from ${cls.name || cls.code}`); aActivities(); }
     catch (e) { if (el) el.checked = !on; fail(e); }
   };
   pane().querySelectorAll('.uOn').forEach(c => c.onchange = () => save([Number(c.dataset.u)], c.checked, c));

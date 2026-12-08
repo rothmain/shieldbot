@@ -71,9 +71,12 @@ function adminGetData() {
   ensureColumns_(ss, 'Classes', ['Name', 'Quiz questions']);
   ensureColumns_(ss, 'CodeSubmissions', CODE_REVIEW_COLUMNS);
   ensureColumns_(roster_(), 'Students', ['AI consent']);
-  const outline = outline_(true);
+  const outline = outline_();
   const units = outline.units.map(u => ({ id: u.id, title: u.title, chapterId: u.chapterId,
-                                         questionCount: u.questionCount, requiresCode: u.requiresCode, enabled: u.enabled }));
+                                         questionCount: u.questionCount, requiresCode: u.requiresCode }));
+  ensureColumns_(ss, 'Classes', ['Hidden units']);
+  const hiddenByClass = {};
+  readTable_(ss, 'Classes').forEach(c => hiddenByClass[c['Class code']] = hiddenUnitsOf_(c));
   const people = names_();
   const enrol = readTable_(ss, 'Enrolments');
   const clsOf = activeClass_(enrol);
@@ -108,8 +111,9 @@ function adminGetData() {
     const p = people[id] || {};
     const row = grid[id] || {};
     let done = 0, scoreSum = 0, scoreN = 0, countable = 0, byp = 0;
+    const hidden = hiddenByClass[clsOf[id]] || new Set();
     units.forEach(u => {
-      if (!u.enabled || (!u.questionCount && !u.requiresCode)) return;   // hidden and reading-only activities aren't counted
+      if (hidden.has(u.id) || (!u.questionCount && !u.requiresCode)) return;   // hidden-for-their-class and reading-only activities aren't counted
       countable++; if (row[u.id] && row[u.id].bypass) byp++;
       const c = row[u.id];
       if (c && c.best !== null) { scoreSum += c.best; scoreN++; }
@@ -118,7 +122,7 @@ function adminGetData() {
       if ((quizOk && codeOk && c) || (c && c.bypass)) done++;
     });
     return { id: id, name: p.name || '', email: p.email || '', consent: !!p.consent, notes: p.notes || '',
-             status: p.status || '', classCode: clsOf[id] || '', unitsDone: done, unlockedAll: countable > 0 && byp === countable,
+             status: p.status || '', classCode: clsOf[id] || '', unitsDone: done, countable: countable, unlockedAll: countable > 0 && byp === countable,
              avgScore: scoreN ? Math.round(scoreSum / scoreN) : null };
   }).sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
 
@@ -128,7 +132,7 @@ function adminGetData() {
 
   const classes = readTable_(ss, 'Classes').map(c => ({
     code: c['Class code'], name: c['Name'] || '', course: c['Course code'], grade: c['Grade'],
-    year: c['School year'], semester: c['Semester'], quizLength: c['Quiz questions'] || '',
+    year: c['School year'], semester: c['Semester'], quizLength: c['Quiz questions'] || '', hidden: [...hiddenUnitsOf_(c)],
   }));
   const feedback = readTable_(ss, 'UnitFeedback').map(f => ({
     studentId: f['Student ID'], name: (people[f['Student ID']] || {}).name || '', unitId: f['Unit ID'],
@@ -138,7 +142,7 @@ function adminGetData() {
   const out = {
     me: me, isAdmin: me.role === 'admin', passPercent: pass, units: units,
     chapters: outline.chapters.map(c => ({ id: c.id, title: c.title })),
-    countable: units.filter(u => u.enabled && (u.questionCount || u.requiresCode)).length, students: students, others: others,
+    countable: units.filter(u => u.questionCount || u.requiresCode).length, students: students, others: others,
     classes: classes, grid: grid, feedback: feedback, reviews: getReviewQueue(),
   };
   if (me.role === 'admin') {
@@ -297,16 +301,20 @@ function adminBulkStudents(studentIds, action, value) {
   throw new Error('Unknown group action.');
 }
 
-/** Show or hide activities for students. Hidden activities are skipped in the unlock order. */
-function adminSetUnitsEnabled(unitIds, on) {
+/** Show or hide activities for one class. Hidden activities are skipped in that class's unlock order. */
+function adminSetUnitsEnabled(unitIds, on, classCode) {
   requireTeacher_();
   const ss = course_();
-  const ids = new Set([].concat(unitIds).map(Number));
-  ensureColumns_(ss, 'Units', ['Enabled']);
-  withLock_(() => readTable_(ss, 'Units').filter(u => ids.has(Number(u['Unit ID'])))
-    .forEach(u => updateRow_(ss, 'Units', u._row, { 'Enabled': !!on })));
-  CacheService.getScriptCache().remove('outline');
-  return true;
+  ensureColumns_(ss, 'Classes', ['Hidden units']);
+  const ids = [].concat(unitIds).map(Number);
+  return withLock_(() => {
+    const cls = readTable_(ss, 'Classes').find(c => c['Class code'] === classCode);
+    if (!cls) throw new Error('Pick a class first.');
+    const hidden = hiddenUnitsOf_(cls);
+    ids.forEach(id => on ? hidden.delete(id) : hidden.add(id));
+    updateRow_(ss, 'Classes', cls._row, { 'Hidden units': [...hidden].sort((a, b) => a - b).join(',') });
+    return [...hidden];
+  });
 }
 
 /** Clear a student's work in this course (one unit, or everything). Removed rows are kept on the Archive sheet. */

@@ -255,6 +255,14 @@ function resetStudentPreview() {
   });
 }
 
+/** In student preview, pick which class to see the course as (its hidden activities, quiz length and exams). */
+function setPreviewClass(code) {
+  const me = requireTeacher_();
+  const props = PropertiesService.getScriptProperties();
+  if (code) props.setProperty('PREVIEWCLASS:' + me.id, String(code)); else props.deleteProperty('PREVIEWCLASS:' + me.id);
+  return true;
+}
+
 /** In student preview, set exactly which activities the teacher's test student has unlocked (for testing or demos). */
 function setPreviewUnlocks(unitIds) {
   const me = requireTeacher_();
@@ -318,16 +326,42 @@ function isVerified_(c) {
 }
 
 // ---------- content ----------
-/** The course outline. Units switched off (Units > Enabled = FALSE/No) are left out unless includeHidden is true. */
-function outline_(includeHidden) {
+/** The whole course outline (every activity). */
+function outline_() { return fullOutline_(); }
+
+/** The class a student is in (latest active enrolment). In student preview, the class the teacher chose to preview. */
+function classOf_(me) {
+  if (me.role !== 'student') return null;
+  const ss = course_();
+  let code = '';
+  if (me.preview) code = PropertiesService.getScriptProperties().getProperty('PREVIEWCLASS:' + me.staffId) || '';
+  else {
+    const enr = readTable_(ss, 'Enrolments').filter(e => e['Student ID'] === me.id && (!e['Status'] || e['Status'] === 'Active'));
+    code = enr.length ? enr[enr.length - 1]['Class code'] : '';
+  }
+  return code ? readTable_(ss, 'Classes').find(c => c['Class code'] === code) || null : null;
+}
+
+const hiddenUnitsOf_ = cls => new Set(String((cls && cls['Hidden units']) || '').split(/[,\s]+/).filter(Boolean).map(Number));
+
+/**
+ * The outline as this person sees it. Each class can hide activities (Classes > Hidden units); a student only sees
+ * their class's activities, and hidden ones are skipped in the unlock order. Staff see everything, with each hidden
+ * activity marked with the classes it's hidden for.
+ */
+function outlineFor_(me) {
   const full = fullOutline_();
-  if (includeHidden) return full;
-  const units = full.units.filter(u => u.enabled);
+  if (me.role !== 'student') {
+    const classes = readTable_(course_(), 'Classes').filter(c => String(c['Hidden units'] || '').trim());
+    return Object.assign({}, full, { units: full.units.map(u => Object.assign({}, u, {
+      hiddenIn: classes.filter(c => hiddenUnitsOf_(c).has(u.id)).map(c => c['Name'] || c['Class code']) })) });
+  }
+  const hidden = hiddenUnitsOf_(classOf_(me));
+  if (!hidden.size) return full;
+  const units = full.units.filter(u => !hidden.has(u.id));
   const has = new Set(units.map(u => u.chapterId));
   return { chapters: full.chapters.filter(c => has.has(c.id)), units: units, tools: full.tools };
 }
-
-const unitEnabled_ = v => !/^(false|no|n|0|off)$/i.test(String(v === undefined || v === null ? '' : v).trim());
 
 function fullOutline_() {
   const cache = CacheService.getScriptCache();
@@ -339,7 +373,7 @@ function fullOutline_() {
   chapters.forEach((c, i) => chOrder[c['Chapter ID']] = i);
   const units = readTable_(ss, 'Units')
     .map(u => ({ id: u['Unit ID'], chapterId: u['Chapter ID'], title: u['Title'],
-                 sort: u['Sort order'], requiresCode: u['Requires code check'] === true, enabled: unitEnabled_(u['Enabled']) }))
+                 sort: u['Sort order'], requiresCode: u['Requires code check'] === true }))
     .sort((a, b) => (chOrder[a.chapterId] - chOrder[b.chapterId]) || (a.sort - b.sort));
   const qCount = {};
   readTable_(ss, 'Questions').forEach(q => qCount[q['Unit ID']] = (qCount[q['Unit ID']] || 0) + 1);
@@ -392,12 +426,17 @@ function progress_(me, outline) {
 // ---------- quiz question selection ----------
 /** The number of quiz questions this student's class uses (blank = all). */
 function classQuizLimit_(me) {
-  if (me.role !== 'student') return 0;
-  const ss = course_();
-  const enr = readTable_(ss, 'Enrolments').filter(e => e['Student ID'] === me.id && (!e['Status'] || e['Status'] === 'Active'));
-  if (!enr.length) return 0;
-  const cls = readTable_(ss, 'Classes').find(c => c['Class code'] === enr[enr.length - 1]['Class code']);
+  const cls = classOf_(me);
   return cls ? Number(cls['Quiz questions']) || 0 : 0;
+}
+
+/** Shuffle that always gives the same order for the same seed. */
+function seededShuffle_(arr, seed) {
+  const a = arr.slice();
+  let s = seed >>> 0 || 1;
+  const rnd = () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; }
+  return a;
 }
 
 function fnv_(str) {
@@ -472,7 +511,7 @@ function displayName_(me) {
 /** Called by the page: everything the dashboard needs. */
 function getDashboard() {
   const me = whoAmI_();
-  const outline = outline_(me.role !== 'student');
+  const outline = outlineFor_(me);
   const state = progress_(me, outline);
   const ss = course_();
   // Quiz stats: latest answer to each question this student has answered.
@@ -494,7 +533,9 @@ function getDashboard() {
   });
   const name = displayName_(me);
   return {
-    role: me.role, preview: !!me.preview, id: me.id, name: name, firstName: name.split(' ')[0] || '',
+    role: me.role, preview: !!me.preview,
+    previewClasses: me.preview ? readTable_(course_(), 'Classes').map(c => ({ code: c['Class code'], name: c['Name'] || c['Class code'] })) : null,
+    previewClass: me.preview ? ((classOf_(me) || {})['Class code'] || '') : null, id: me.id, name: name, firstName: name.split(' ')[0] || '',
     brand: { title: cfg('COURSE_TITLE'), tagline: cfg('COURSE_TAGLINE'), logo: logoUri_() },
     passPercent: Number(cfg('PASS_PERCENT')), credit: cfg('CREDIT'), disclosure: cfg('AI_DISCLOSURE'),
     stats: { attempted: attempted, correct: correct, score: attempted ? Math.round(100 * correct / attempted) : null,
@@ -539,7 +580,7 @@ function logoUri_() {
 function getUnit(unitId) {
   unitId = Number(unitId);
   const me = whoAmI_();
-  const outline = outline_(me.role !== 'student');
+  const outline = outlineFor_(me);
   const all = progress_(me, outline);
   const state = all[unitId];
   if (!state || !state.unlocked) throw new Error('This activity is still locked.');
@@ -555,8 +596,11 @@ function getUnit(unitId) {
     id: unitId, title: unit['Title'], requiresCode: unit['Requires code check'] === true,
     chapter: { id: chapter.id, title: chapter.title || '' },
     content: resolveImages_(String(unit['Content (Markdown)'])),
+    // Answer order is shuffled per student (the same each time they look), so the right answer isn't usually "B".
     questions: qs.map(q => ({ id: q['Question ID'], text: q['Question'],
-                              options: { A: q['Option A'], B: q['Option B'], C: q['Option C'], D: q['Option D'] } })),
+                              options: { A: q['Option A'], B: q['Option B'], C: q['Option C'], D: q['Option D'] },
+                              order: seededShuffle_(['A', 'B', 'C', 'D'].filter(k => q['Option ' + k] !== '' && q['Option ' + k] !== null),
+                                                    fnv_(me.id + ':' + q['Question ID'])) })),
     quiz: quiz, passPercent: Number(cfg('PASS_PERCENT')),
     state: state,
     code: sub ? codeStatus_(sub) : null,
@@ -626,7 +670,7 @@ function answerQuestion(unitId, questionId, choice, seconds) {
   choice = String(choice || '').toUpperCase();
   if (['A', 'B', 'C', 'D'].indexOf(choice) < 0) throw new Error('Pick an answer first.');
   const me = whoAmI_();
-  const outline = outline_(me.role !== 'student');
+  const outline = outlineFor_(me);
   const st = progress_(me, outline)[unitId];
   if (!st || !st.unlocked) throw new Error('This activity is not available.');
   const ss = course_();
@@ -674,7 +718,7 @@ function submitCode(unitId, code, confirmedRan) {
   if (cache.get(coolKey)) throw new Error('Give it a few seconds before submitting again.');
   cache.put(coolKey, '1', Number(cfg('CODE_COOLDOWN_SECONDS')));
 
-  const outline = outline_(me.role !== 'student');
+  const outline = outlineFor_(me);
   const ust = progress_(me, outline)[unitId];
   if (!ust || !ust.unlocked) throw new Error('This activity is not available.');
   const ss = course_();
@@ -693,7 +737,8 @@ function submitCode(unitId, code, confirmedRan) {
     result = { status: 'ai_off', feedback: '' };
   } else if (hasAiConsent_(me)) {
     try {
-      result = evaluateCode_(stripComments_(stored), expected.join('\n\n---\n\n'), unit['Title'], confirmedRan);
+      result = evaluateCode_(stripComments_(stored), expected.join('\n\n---\n\n'), unit['Title'], confirmedRan,
+                             lessonTask_(String(unit['Content (Markdown)'] || '')));
       // Only a sketch the student says compiled and ran can complete the activity.
       if (!confirmedRan && result.status === 'verified') {
         result = { status: 'help', seconds: result.seconds, feedback: result.feedback + '\n\n**Next step:** upload it to your board. When it compiles and runs, tick "My sketch compiled and ran on my board" and check it again to complete this activity.' };
@@ -744,8 +789,25 @@ function extractCodeBlocks_(md) {
   const out = [];
   const re = /```(?:\w+)?\s*\n([\s\S]*?)```/g;
   let m;
-  while ((m = re.exec(md)) !== null) { const c = m[1].trim(); if (c.length > 10) out.push(c); }
+  while ((m = re.exec(md)) !== null) { const c = cleanCode_(m[1]).trim(); if (c.length > 10) out.push(c); }
   return out;
+}
+
+/** Some imported lessons have stray Markdown bold (**word**) inside code blocks; it isn't Arduino code. */
+function cleanCode_(c) { return String(c).replace(/\*\*([^*\n]+?)\*\*/g, '$1'); }
+
+/** The lesson's own task for the student ("Your Turn" / "Try it" sections), so the AI checks the right sketch. */
+function lessonTask_(md) {
+  const lines = String(md).split('\n'), out = [];
+  let on = false, fence = false;
+  for (const line of lines) {
+    if (/^```/.test(line.trim())) fence = !fence;
+    const head = !fence && /^#{1,6}\s/.test(line);
+    if (!fence && /(your turn|try it|challenge|on your own)/i.test(line) && (head || /^\s*(\*\*)?(your turn|try it|challenge)/i.test(line))) { on = true; out.push(line); continue; }
+    if (on && head) on = false;
+    if (on) out.push(line);
+  }
+  return out.join('\n').trim().slice(0, 2500);
 }
 
 /** Remove // and /* *\/ comments without touching text inside "strings" or 'c'. */
@@ -801,15 +863,18 @@ const HINT_RULES = [
   '- Never give the student the answer. Do not write corrected code, code fragments that fix their sketch, or the exact change to make.',
   '- Give hints in creative ways: questions, analogies, predictions, "spot the difference" challenges, clues about where to look, or small experiments to try.',
   '- Keep it encouraging and at the level of the lesson.',
+  '- Only talk about this activity. Never name, suggest or invent other lessons, activities or sketches (for example "Activity 19b") that are not in the material you were given.',
+  '- If "What this activity asks the student to do" is given, judge the submission against that task. The reference code can also contain earlier example sketches from the lesson; a submission that does the task is fine even if it differs from those examples.',
 ].join('\n');
 
-function evaluateCode_(studentCode, expectedCode, unitTitle, confirmedRan) {
+function evaluateCode_(studentCode, expectedCode, unitTitle, confirmedRan, task) {
   const promptRow = readTable_(course_(), 'Prompts').find(p => p['Prompt key'] === 'code_evaluation_system');
   const system = String(promptRow ? promptRow['Prompt text'] : RECOMMENDED_PROMPT)
     .replace(/You MUST return your analysis using the provided tool\.?/i, '')
     + '\n\n' + HINT_RULES
     + '\n\nReturn JSON with "status" ("verified", "more_work" or "teacher_review") and "feedback" (Markdown).';
   const user = '## Lesson\n' + unitTitle +
+    (task ? '\n\n## What this activity asks the student to do\n' + task : '') +
     '\n\n## Has the student confirmed it compiles and runs on their board?\n' + (confirmedRan
       ? 'Yes. The student says it compiled and ran.'
       : 'No. The student is asking for help: it may not compile or may not work yet. Give hints only, and do not choose "verified".') +

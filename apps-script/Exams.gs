@@ -108,20 +108,13 @@ function planExam_(exam) {
   return { questionIds: picked, target: target, pool: all.length, pace: pace, alloc: alloc };
 }
 
-function seededShuffle_(arr, seed) {
-  const a = arr.slice();
-  let s = seed >>> 0 || 1;
-  const rnd = () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
-  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; }
-  return a;
-}
 
 // ---------- student side ----------
 function examVisibleTo_(exam, me) {
   if (!exam.enabled) return false;
   if (me.role !== 'student' || !exam.classCodes.length) return true;
-  const enr = readTable_(course_(), 'Enrolments').filter(e => e['Student ID'] === me.id && (!e['Status'] || e['Status'] === 'Active'));
-  return enr.some(e => exam.classCodes.indexOf(e['Class code']) >= 0);
+  const cls = classOf_(me);
+  return !!cls && exam.classCodes.indexOf(cls['Class code']) >= 0;
 }
 
 /** Exams on the student's dashboard. */
