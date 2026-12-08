@@ -71,9 +71,9 @@ function adminGetData() {
   ensureColumns_(ss, 'Classes', ['Name', 'Quiz questions']);
   ensureColumns_(ss, 'CodeSubmissions', CODE_REVIEW_COLUMNS);
   ensureColumns_(roster_(), 'Students', ['AI consent']);
-  const outline = outline_();
+  const outline = outline_(true);
   const units = outline.units.map(u => ({ id: u.id, title: u.title, chapterId: u.chapterId,
-                                         questionCount: u.questionCount, requiresCode: u.requiresCode }));
+                                         questionCount: u.questionCount, requiresCode: u.requiresCode, enabled: u.enabled }));
   const people = names_();
   const enrol = readTable_(ss, 'Enrolments');
   const clsOf = activeClass_(enrol);
@@ -107,9 +107,10 @@ function adminGetData() {
   const students = Array.from(ids).map(id => {
     const p = people[id] || {};
     const row = grid[id] || {};
-    let done = 0, scoreSum = 0, scoreN = 0;
+    let done = 0, scoreSum = 0, scoreN = 0, countable = 0, byp = 0;
     units.forEach(u => {
-      if (!u.questionCount && !u.requiresCode) return;   // reading-only activities aren't counted
+      if (!u.enabled || (!u.questionCount && !u.requiresCode)) return;   // hidden and reading-only activities aren't counted
+      countable++; if (row[u.id] && row[u.id].bypass) byp++;
       const c = row[u.id];
       if (c && c.best !== null) { scoreSum += c.best; scoreN++; }
       const quizOk = !u.questionCount || (c && c.latest !== null && c.latest >= pass);
@@ -117,7 +118,7 @@ function adminGetData() {
       if ((quizOk && codeOk && c) || (c && c.bypass)) done++;
     });
     return { id: id, name: p.name || '', email: p.email || '', consent: !!p.consent, notes: p.notes || '',
-             status: p.status || '', classCode: clsOf[id] || '', unitsDone: done,
+             status: p.status || '', classCode: clsOf[id] || '', unitsDone: done, unlockedAll: countable > 0 && byp === countable,
              avgScore: scoreN ? Math.round(scoreSum / scoreN) : null };
   }).sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
 
@@ -137,7 +138,7 @@ function adminGetData() {
   const out = {
     me: me, isAdmin: me.role === 'admin', passPercent: pass, units: units,
     chapters: outline.chapters.map(c => ({ id: c.id, title: c.title })),
-    countable: units.filter(u => u.questionCount || u.requiresCode).length, students: students, others: others,
+    countable: units.filter(u => u.enabled && (u.questionCount || u.requiresCode)).length, students: students, others: others,
     classes: classes, grid: grid, feedback: feedback, reviews: getReviewQueue(),
   };
   if (me.role === 'admin') {
@@ -233,6 +234,7 @@ function adminAddStudent(email, name, consent, classCode) {
 function adminSetBypass(studentId, unitId, on, reason) {
   const me = requireTeacher_();
   unitId = Number(unitId);
+  if (on && !String(reason || '').trim()) throw new Error('Add a note saying why this activity is unlocked.');
   const ss = course_();
   return withLock_(() => {
     if (on) {
@@ -244,6 +246,67 @@ function adminSetBypass(studentId, unitId, on, reason) {
     }
     return true;
   });
+}
+
+/**
+ * Unlock every activity for one or more students (e.g. an accommodation, a late transfer, or a student who already
+ * knows the material). Each unlock is a UnitBypasses row with the reason and who did it. on=false removes them.
+ */
+function adminUnlockAll(studentIds, on, reason) {
+  const me = requireTeacher_();
+  if (on && !String(reason || '').trim()) throw new Error('Add a note saying why these activities are unlocked.');
+  const ids = new Set([].concat(studentIds));
+  const ss = course_();
+  const units = outline_().units.filter(u => u.questionCount || u.requiresCode).map(u => u.id);
+  return withLock_(() => {
+    if (!on) return { rows: archiveRows_(ss, 'UnitBypasses', o => ids.has(o['Student ID']), 'Unlock-all removed by ' + me.id) };
+    const have = new Set(readTable_(ss, 'UnitBypasses').map(b => b['Student ID'] + '|' + Number(b['Unit ID'])));
+    const rows = [];
+    ids.forEach(id => units.forEach(u => { if (!have.has(id + '|' + u)) rows.push({ 'Student ID': id, 'Unit ID': u, 'Bypassed by': me.id,
+      'Reason': String(reason).trim(), 'Created': new Date() }); }));
+    appendRows_(ss, 'UnitBypasses', rows);
+    return { rows: rows.length };
+  });
+}
+
+/** Group edits on the Students tab. action: 'consent' (value true/false), 'class' (value = class code or '' for none). */
+function adminBulkStudents(studentIds, action, value) {
+  requireTeacher_();
+  const ids = new Set([].concat(studentIds));
+  if (!ids.size) throw new Error('Select some students first.');
+  if (action === 'consent') {
+    const ss = roster_();
+    ensureColumns_(ss, 'Students', ['AI consent']);
+    withLock_(() => readTable_(ss, 'Students').filter(s => ids.has(s['Student ID']))
+      .forEach(s => updateRow_(ss, 'Students', s._row, { 'AI consent': value ? 'Yes' : 'No' })));
+    return { updated: ids.size };
+  }
+  if (action === 'class') {
+    const ss = course_();
+    withLock_(() => {
+      const enr = readTable_(ss, 'Enrolments');
+      ids.forEach(id => {
+        const cur = enr.filter(e => e['Student ID'] === id && isActiveEnrolment_(e));
+        if (value && cur.length === 1 && cur[0]['Class code'] === value) return;
+        cur.forEach(e => updateRow_(ss, 'Enrolments', e._row, { 'Status': 'Removed' }));
+        if (value) appendRow_(ss, 'Enrolments', { 'Student ID': id, 'Class code': value, 'Start': new Date(), 'Status': 'Active' });
+      });
+    });
+    return { updated: ids.size };
+  }
+  throw new Error('Unknown group action.');
+}
+
+/** Show or hide activities for students. Hidden activities are skipped in the unlock order. */
+function adminSetUnitsEnabled(unitIds, on) {
+  requireTeacher_();
+  const ss = course_();
+  const ids = new Set([].concat(unitIds).map(Number));
+  ensureColumns_(ss, 'Units', ['Enabled']);
+  withLock_(() => readTable_(ss, 'Units').filter(u => ids.has(Number(u['Unit ID'])))
+    .forEach(u => updateRow_(ss, 'Units', u._row, { 'Enabled': !!on })));
+  CacheService.getScriptCache().remove('outline');
+  return true;
 }
 
 /** Clear a student's work in this course (one unit, or everything). Removed rows are kept on the Archive sheet. */
@@ -370,7 +433,7 @@ function adminDeleteTool(id) {
 }
 
 // ---------- AI settings (admin) ----------
-const EDITABLE_SETTINGS = ['PASS_PERCENT', 'CODE_COOLDOWN_SECONDS', 'AI_PROVIDER', 'GEMINI_MODEL', 'VERTEX_PROJECT',
+const EDITABLE_SETTINGS = ['AI_CODE_CHECK', 'PASS_PERCENT', 'CODE_COOLDOWN_SECONDS', 'AI_PROVIDER', 'GEMINI_MODEL', 'VERTEX_PROJECT',
                            'VERTEX_LOCATION', 'AI_DISCLOSURE', 'CREDIT', 'IMAGES_FOLDER_ID',
                            'COURSE_TITLE', 'COURSE_TAGLINE', 'LOGO_FILE_ID'];
 

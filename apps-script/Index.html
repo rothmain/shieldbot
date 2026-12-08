@@ -384,7 +384,8 @@ function renderChapter(id) {
         <div class="grow"><div class="t">${esc(u.title)}</div></div>
         <div class="pills">${u.questionCount ? `<span class="pill ${u.quizDone && u.score != null ? 'ok' : 'todo'}">${I('help-circle')} Quiz ${u.score == null ? '—' : u.score + '%'}</span>` : ''}
           ${u.requiresCode ? `<span class="pill ${u.codeDone ? 'ok' : u.codeState === 'pending' ? 'wait' : 'todo'}">${I('code-2')} Code ${u.codeDone ? '✓' : u.codeState === 'pending' ? 'waiting' : '—'}</span>` : ''}
-          ${u.bypassed ? `<span class="pill wait">${I('unlock')} Unlocked</span>` : ''}</div>
+          ${u.bypassed ? `<span class="pill wait">${I('unlock')} Unlocked</span>` : ''}
+          ${u.enabled === false ? `<span class="pill">${I('eye-off')} Hidden from students</span>` : ''}</div>
         <span class="chev">${I(u.unlocked ? 'chevron-right' : 'lock')}</span></div>`; }).join('')}`;
   document.getElementById('cHome').onclick = () => go({ name: 'home' });
   app.querySelectorAll('.act:not(.locked)').forEach(el => el.onclick = () => go({ name: 'unit', id: Number(el.dataset.u) }));

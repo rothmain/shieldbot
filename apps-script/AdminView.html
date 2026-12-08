@@ -33,6 +33,18 @@
   .adm .exch { border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:#fafcff; }
   .adm .exch label { display:flex; gap:6px; align-items:baseline; font-size:14px; padding:2px 0; } .adm .exch .chh { border-bottom:1px solid var(--line); padding-bottom:6px; margin-bottom:4px; }
   .adm details.hrow { border-top:1px solid var(--line); padding:6px 0; } .adm details.hrow summary { cursor:pointer; font-size:14px; }
+  .adm .bulk { position:sticky; top:62px; z-index:5; display:flex; flex-wrap:wrap; gap:8px; align-items:center; background:var(--brand-l);
+                border:1px solid #c9daf0; border-radius:10px; padding:9px 12px; margin-bottom:12px; }
+  .adm .bulk b { color:var(--brand-d); margin-right:6px; } .adm .bulk .sep { width:1px; align-self:stretch; background:#c9daf0; margin:0 4px; }
+  .adm tr.sel td { background:#f3f8ff; }
+  .adm .sw { position:relative; width:42px; height:24px; flex:none; display:inline-block; }
+  .adm .sw input { opacity:0; width:0; height:0; } .adm .sw span { position:absolute; inset:0; background:#cfd6df; border-radius:99px; transition:.15s; cursor:pointer; }
+  .adm .sw span:before { content:''; position:absolute; width:18px; height:18px; left:3px; top:3px; background:#fff; border-radius:50%; transition:.15s; box-shadow:0 1px 2px rgba(0,0,0,.2); }
+  .adm .sw input:checked + span { background:var(--ok); } .adm .sw input:checked + span:before { transform:translateX(18px); }
+  .adm .urow { display:flex; align-items:center; gap:12px; padding:8px 0; border-top:1px solid var(--line); }
+  .adm .urow.off .t { color:var(--muted); text-decoration:line-through; } .adm .urow .t { flex:1; }
+  .adm .aitoggle { display:flex; gap:14px; align-items:center; padding:12px 14px; border-radius:10px; background:#f6f9fc; border:1px solid var(--line); margin-bottom:12px; }
+  .adm .why { font-size:12px; color:var(--muted); display:block; }
   .adm .exch small { white-space:nowrap; }
   .adm .explan { display:flex; gap:10px; align-items:center; background:var(--brand-l); color:var(--brand-d); border-radius:10px; padding:12px 14px; margin:14px 0; min-height:20px; }
   .adm .hist { display:flex; gap:12px; align-items:flex-end; height:150px; }
@@ -47,7 +59,7 @@
   .adm .pill.bad { background:var(--bad-l); color:var(--bad); border-color:#f3c2c2; } .adm .pill.todo { background:var(--accent-l); color:#8a4e08; border-color:#f6d3a3; }
 </style>
 <script>
-const A = { data: null, tab: 'overview', classFilter: '', search: '', detailId: null, detail: null };
+const A = { data: null, tab: 'overview', classFilter: '', search: '', detailId: null, detail: null, sel: new Set() };
 
 async function showAdmin(tab) {
   if (tab) A.tab = tab;
@@ -60,6 +72,7 @@ function renderAdmin() {
   const d = A.data;
   const tabs = [['overview', 'Overview & marks'], ['students', 'Students'], ['classes', 'Classes'],
                 ['reviews', `Code reviews (${d.reviews.pending.length})`], ['feedback', `Feedback (${d.feedback.length})`]];
+  tabs.splice(3, 0, ['activities', 'Activities']);
   tabs.push(['exams', 'Exams']);
   if (d.isAdmin) tabs.push(['tools', 'Online tools'], ['ai', 'AI settings'], ['staff', 'Staff']);
   app.innerHTML = `<div class="adm">
@@ -68,7 +81,7 @@ function renderAdmin() {
     <div id="apane"></div></div>`;
   document.getElementById('aback').onclick = () => go({ name: 'home' });
   app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { A.tab = b.dataset.t; renderAdmin(); });
-  ({ overview: aOverview, students: aStudents, classes: aClasses, reviews: aReviews, feedback: aFeedback, exams: aExams,
+  ({ overview: aOverview, students: aStudents, classes: aClasses, reviews: aReviews, feedback: aFeedback, exams: aExams, activities: aActivities,
      tools: aTools, ai: aAi, staff: aStaff })[A.tab]();
 }
 
@@ -158,19 +171,36 @@ function aStudents() {
         <select id="nClass">${classOptions('')}</select>
         <label><input type="checkbox" id="nConsent"> AI consent on file</label>
         <button class="btn sm" id="nAdd">Add</button></div></div>
+    <div class="bulk" id="bulk"></div>
     <div class="card"><div class="scroll"><table class="grid"><thead><tr>
-      <th>Name</th><th>Email</th><th>ID</th><th>Class</th><th>AI consent</th><th>Done</th><th>Avg</th><th></th></tr></thead><tbody>
-      ${st.map(s => `<tr data-id="${esc(s.id)}">
+      <th><input type="checkbox" id="selAll" title="Select all shown"></th><th>Name</th><th>Email</th><th>ID</th><th>Class</th><th>AI consent</th><th>Done</th><th>Avg</th><th></th></tr></thead><tbody>
+      ${st.map(s => `<tr data-id="${esc(s.id)}" class="${A.sel.has(s.id) ? 'sel' : ''}">
+        <td><input type="checkbox" class="sSel" ${A.sel.has(s.id) ? 'checked' : ''}></td>
         <td><input type="text" class="sName" value="${esc(s.name)}" placeholder="(name)" style="width:150px"></td>
         <td>${esc(s.email)}</td><td>${esc(s.id)}</td>
         <td><select class="sClass">${classOptions(s.classCode)}</select></td>
         <td><label><input type="checkbox" class="sConsent" ${s.consent ? 'checked' : ''}> Yes</label></td>
-        <td>${s.unitsDone}/${d.countable}</td><td>${s.avgScore === null ? '' : s.avgScore + '%'}</td>
+        <td>${s.unitsDone}/${d.countable}${s.unlockedAll ? ' <span class="pill wait" title="All activities unlocked">all unlocked</span>' : ''}</td><td>${s.avgScore === null ? '' : s.avgScore + '%'}</td>
         <td><button class="btn sm ghost sOpen">Open</button></td></tr>`).join('')}
     </tbody></table></div>
     ${st.length ? '' : '<p class="muted">No students match.</p>'}</div>
     <div id="detail"></div>`;
   wireFilter(aStudents);
+  const drawBulk = () => {
+    const n = [...A.sel].filter(id => st.some(s => s.id === id)).length, b = document.getElementById('bulk');
+    document.getElementById('selAll').checked = n > 0 && n === st.length;
+    b.style.display = n ? '' : 'none';
+    b.innerHTML = `<b>${n} selected</b>
+      <button class="btn sm" data-b="consentYes">${I('check')} AI consent: Yes</button><button class="btn sm ghost" data-b="consentNo">AI consent: No</button>
+      <span class="sep"></span><select id="bClass">${classOptions('', '— No class —')}</select><button class="btn sm" data-b="class">Add to class</button>
+      <span class="sep"></span><button class="btn sm" data-b="unlock">${I('unlock')} Unlock all…</button><button class="btn sm ghost" data-b="relock">Remove unlocks</button>
+      <button class="btn sm ghost" data-b="clear" style="margin-left:auto">Clear selection</button>`;
+    b.querySelectorAll('[data-b]').forEach(x => x.onclick = () => bulkAction(x, x.dataset.b, st));
+    icons();
+  };
+  document.getElementById('selAll').onchange = e => { st.forEach(s => e.target.checked ? A.sel.add(s.id) : A.sel.delete(s.id)); aStudents(); };
+  pane().querySelectorAll('.sSel').forEach(c => c.onchange = () => { const tr = c.closest('tr'); c.checked ? A.sel.add(tr.dataset.id) : A.sel.delete(tr.dataset.id); tr.classList.toggle('sel', c.checked); drawBulk(); });
+  drawBulk();
   document.getElementById('nAdd').onclick = async e => {
     await act(e.target, 'adminAddStudent', document.getElementById('nEmail').value, document.getElementById('nName').value,
               document.getElementById('nConsent').checked, document.getElementById('nClass').value);
@@ -184,6 +214,28 @@ function aStudents() {
     tr.querySelector('.sOpen').onclick = () => openStudent(id);
   });
   if (A.detailId && st.some(s => s.id === A.detailId)) renderDetail();
+}
+
+async function bulkAction(btn, kind, shown) {
+  const ids = [...A.sel].filter(id => shown.some(s => s.id === id)), n = ids.length;
+  if (kind === 'clear') { A.sel.clear(); return aStudents(); }
+  let r;
+  if (kind === 'consentYes' || kind === 'consentNo') {
+    if (!confirm(`Set AI consent to ${kind === 'consentYes' ? 'Yes' : 'No'} for ${n} student${n > 1 ? 's' : ''}?`)) return;
+    r = await act(btn, 'adminBulkStudents', ids, 'consent', kind === 'consentYes');
+  } else if (kind === 'class') {
+    const code = document.getElementById('bClass').value;
+    if (!confirm(code ? `Move ${n} student${n > 1 ? 's' : ''} into ${className(code)}? (Each student is in one class at a time.)` : `Remove ${n} student${n > 1 ? 's' : ''} from their class?`)) return;
+    r = await act(btn, 'adminBulkStudents', ids, 'class', code);
+  } else if (kind === 'unlock') {
+    const why = prompt(`Unlock every activity for ${n} student${n > 1 ? 's' : ''}.\n\nWhy? (required, saved with each unlock)`);
+    if (why === null) return; if (!why.trim()) return toast('A note is required to unlock activities.', true);
+    r = await act(btn, 'adminUnlockAll', ids, true, why);
+  } else if (kind === 'relock') {
+    if (!confirm(`Remove every manual unlock for ${n} student${n > 1 ? 's' : ''}? Their own completed work stays.`)) return;
+    r = await act(btn, 'adminUnlockAll', ids, false, '');
+  }
+  toast('Done'); showAdmin('students');
 }
 
 async function openStudent(id) {
@@ -206,13 +258,15 @@ function renderDetail() {
       return `<tr data-u="${u.id}"><td>${esc(u.title)}</td>
         <td>${u.questionCount ? (at.length ? `best ${best}% · ${at.length} attempt${at.length > 1 ? 's' : ''} ${x.quiz[u.id] ? '<button class="btn sm ghost vq">Answers</button>' : ''}` : '—') : ''}</td>
         <td>${u.requiresCode ? (c ? `${c.verified ? '✓ verified' : c.decision === 'Pending' ? '⏳ waiting' : '✗ not yet'} · ${c.tries} tr${c.tries == 1 ? 'y' : 'ies'} <button class="btn sm ghost vc">Code</button>` : '—') : ''}</td>
-        <td><label><input type="checkbox" class="byp" ${x.bypass[u.id] ? 'checked' : ''}> unlocked</label></td>
+        <td><label><input type="checkbox" class="byp" ${x.bypass[u.id] ? 'checked' : ''}> unlocked</label>${typeof x.bypass[u.id] === 'string' && x.bypass[u.id] ? `<span class="why">${esc(x.bypass[u.id])}</span>` : ''}</td>
         <td>${at.length || c ? '<button class="btn sm ghost ru">Reset</button>' : ''}</td></tr>
         <tr class="xrow" id="x${u.id}" style="display:none"><td colspan="5"></td></tr>`; }).join('')}
     </tbody></table>
     <p class="muted">"Unlocked" lets the student skip this activity's requirements and move on. "Reset" clears their work on one activity; it's kept on the Archive sheet.</p>
     <div class="row"><button class="btn sm warn" id="dReset">Reset all progress in this course</button>
-      <button class="btn sm warn" id="dRemove">Remove from this course</button></div></div>`;
+      <button class="btn sm warn" id="dRemove">Remove from this course</button>
+      <button class="btn sm" id="dUnlockAll">${I('unlock')} Unlock all activities…</button>
+      ${Object.keys(x.bypass).length ? '<button class="btn sm ghost" id="dRelock">Remove all unlocks</button>' : ''}</div></div>`;
   document.getElementById('dNotes').onchange = e => act(null, 'adminUpdateStudent', s.id, { notes: e.target.value }).then(() => s.notes = e.target.value);
   el.querySelectorAll('tr[data-u]').forEach(tr => {
     const u = Number(tr.dataset.u), xr = document.getElementById('x' + u), td = xr.firstElementChild;
@@ -233,8 +287,12 @@ function renderDetail() {
       td.querySelector('.ca').onclick = async e => { await act(e.target, 'decideSubmission', c.row, s.id, u, 'approved', td.querySelector('.cn').value); openStudent(s.id); };
       td.querySelector('.cr').onclick = async e => { await act(e.target, 'decideSubmission', c.row, s.id, u, 'rejected', td.querySelector('.cn').value); openStudent(s.id); }; };
     tr.querySelector('.byp').onchange = async e => {
-      const reason = e.target.checked ? (prompt('Reason for unlocking (optional):') || '') : '';
-      await act(null, 'adminSetBypass', s.id, u, e.target.checked, reason);
+      let reason = '';
+      if (e.target.checked) {
+        reason = prompt(`Why are you unlocking "${unitTitle(u)}" for ${nameOf(s)}? (required)`);
+        if (!reason || !reason.trim()) { e.target.checked = false; if (reason !== null) toast('A note is required to unlock an activity.', true); return; }
+      }
+      try { await act(null, 'adminSetBypass', s.id, u, e.target.checked, reason); openStudent(s.id); } catch (err) { e.target.checked = !e.target.checked; }
     };
     const ru = tr.querySelector('.ru');
     if (ru) ru.onclick = async e => { if (!confirm(`Reset ${nameOf(s)}'s work on "${unitTitle(u)}"?`)) return; await act(e.target, 'adminResetStudent', s.id, u); openStudent(s.id); };
@@ -243,6 +301,16 @@ function renderDetail() {
     if (!confirm(`Reset ALL of ${nameOf(s)}'s progress in this course? Their work is kept on the Archive sheet.`)) return;
     await act(e.target, 'adminResetStudent', s.id, null); showAdmin('students');
   };
+  document.getElementById('dUnlockAll').onclick = async e => {
+    const why = prompt(`Unlock every activity for ${nameOf(s)}.\n\nWhy? (required, e.g. IEP accommodation, transfer student, already completed elsewhere)`);
+    if (why === null) return; if (!why.trim()) return toast('A note is required to unlock activities.', true);
+    await act(e.target, 'adminUnlockAll', [s.id], true, why); toast('All activities unlocked'); openStudent(s.id);
+  };
+  if (document.getElementById('dRelock')) document.getElementById('dRelock').onclick = async e => {
+    if (!confirm(`Remove every manual unlock for ${nameOf(s)}? Their own completed work stays.`)) return;
+    await act(e.target, 'adminUnlockAll', [s.id], false, ''); openStudent(s.id);
+  };
+  icons();
   document.getElementById('dRemove').onclick = async e => {
     if (!confirm(`Remove ${nameOf(s)} from this course? Their work is archived; they keep their ID in the Roster.`)) return;
     await act(e.target, 'adminRemoveFromCourse', s.id); A.detailId = null; showAdmin('students');
@@ -344,7 +412,11 @@ function aAi() {
   const s = A.data.settings, p = A.data.prompts;
   const f = (k, label, help, type) => `<div class="row"><label style="width:190px">${label}</label>
     <input type="${type || 'text'}" data-k="${k}" value="${esc(s[k])}" style="flex:1;min-width:240px">${help ? `<span class="muted">${help}</span>` : ''}</div>`;
-  pane().innerHTML = `<div class="card"><h2 style="margin-top:0">AI connection</h2>
+  pane().innerHTML = `<div class="card"><h2 style="margin-top:0">AI code check</h2>
+    <div class="aitoggle"><label class="sw"><input type="checkbox" id="aiOn" ${String(s.AI_CODE_CHECK || 'on').toLowerCase() !== 'off' ? 'checked' : ''}><span></span></label>
+      <div><b>Enable AI code verify</b><br><span class="muted" id="aiOnTxt"></span></div>
+      <input type="hidden" data-k="AI_CODE_CHECK" id="aiOnVal" value="${esc(s.AI_CODE_CHECK || 'on')}"></div>
+    <h2>AI connection</h2>
     <div class="row"><label style="width:190px">Provider</label><select data-k="AI_PROVIDER">
       <option value="vertex" ${s.AI_PROVIDER === 'vertex' ? 'selected' : ''}>Vertex AI (board Google Cloud project)</option>
       <option value="gemini_api" ${s.AI_PROVIDER !== 'vertex' ? 'selected' : ''}>Gemini API key</option></select></div>
@@ -369,6 +441,15 @@ function aAi() {
       ${p.map((x, i) => `<h3>${esc(x.label || x.key)} <span class="muted">${esc(x.key)}</span></h3>
         <textarea data-p="${i}">${esc(x.text)}</textarea>
         <p><button class="btn sm pSave" data-p="${i}">Save prompt</button><span class="msg" id="pm${i}"></span></p>`).join('')}</div>`;
+  const aiTxt = () => { const on = document.getElementById('aiOn').checked;
+    document.getElementById('aiOnTxt').textContent = on ? 'On: code is checked by the AI (for students with consent) and you can review any result.'
+      : 'Off: no code is sent to the AI. Every submission goes to your review list, and students are told their teacher will check it.'; };
+  aiTxt();
+  document.getElementById('aiOn').onchange = async e => {
+    const v = e.target.checked ? 'on' : 'off'; document.getElementById('aiOnVal').value = v; aiTxt();
+    try { A.data.settings = await call('adminSaveSettings', { AI_CODE_CHECK: v }, ''); toast(e.target.checked ? 'AI code check is on' : 'AI code check is off'); }
+    catch (err) { e.target.checked = !e.target.checked; aiTxt(); fail(err); }
+  };
   document.getElementById('sSave').onclick = async e => {
     const v = {}; pane().querySelectorAll('[data-k]').forEach(i => v[i.dataset.k] = i.value);
     A.data.settings = await act(e.target, 'adminSaveSettings', v, document.getElementById('apiKey').value);
@@ -513,5 +594,26 @@ async function examResults(e) {
     if (!confirm(`Let ${b.dataset.n} take this exam again? Their current attempt is moved to the Archive sheet.`)) return;
     await act(b, 'adminResetExamAttempt', e.id, b.dataset.s); examResults(e); });
   icons();
+}
+
+// ---------- Activities (show / hide) ----------
+function aActivities() {
+  const d = A.data, chs = d.chapters && d.chapters.length ? d.chapters : [{ id: null, title: 'Activities' }];
+  const inCh = ch => d.units.filter(u => ch.id === null || u.chapterId === ch.id);
+  const hidden = d.units.filter(u => !u.enabled).length;
+  pane().innerHTML = `<div class="card"><p class="muted" style="margin:0">Hidden activities disappear from the student course and are skipped in the unlock order, so the next activity opens straight after the one before. Students keep any work they've done. You'll still see hidden activities (marked "Hidden from students") so you can check them. ${hidden ? `<b>${hidden} hidden now.</b>` : ''}</p></div>
+    ${chs.map((ch, ci) => { const us = inCh(ch); if (!us.length) return '';
+      const on = us.filter(u => u.enabled).length;
+      return `<div class="card"><div class="row" style="justify-content:space-between;margin:0 0 4px"><h2 style="margin:0">${ch.id === null ? '' : `Chapter ${ci + 1}: `}${esc(ch.title)} <span class="muted">${on} of ${us.length} shown</span></h2>
+        <span><button class="btn sm ghost chOn" data-c="${ci}">Show all</button> <button class="btn sm ghost chOff" data-c="${ci}">Hide all</button></span></div>
+        ${us.map(u => `<div class="urow ${u.enabled ? '' : 'off'}"><label class="sw"><input type="checkbox" class="uOn" data-u="${u.id}" ${u.enabled ? 'checked' : ''}><span></span></label>
+          <span class="t">${esc(u.title)}</span><span class="muted">${u.questionCount ? u.questionCount + ' quiz questions' : 'no quiz'}${u.requiresCode ? ' · code check' : ''}</span></div>`).join('')}</div>`; }).join('')}`;
+  const save = async (ids, on, el) => {
+    try { await call('adminSetUnitsEnabled', ids, on); ids.forEach(id => { const u = d.units.find(x => x.id == id); if (u) u.enabled = on; });
+          toast(on ? 'Shown to students' : 'Hidden from students'); aActivities(); }
+    catch (e) { if (el) el.checked = !on; fail(e); }
+  };
+  pane().querySelectorAll('.uOn').forEach(c => c.onchange = () => save([Number(c.dataset.u)], c.checked, c));
+  pane().querySelectorAll('.chOn, .chOff').forEach(b => b.onclick = () => save(inCh(chs[b.dataset.c]).map(u => u.id), b.classList.contains('chOn')));
 }
 </script>
