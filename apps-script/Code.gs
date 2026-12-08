@@ -67,13 +67,13 @@ const RECOMMENDED_PROMPT = [
   '',
   'Choose one status:',
   '- "verified": the sketch appears complete and appears to meet the lesson\'s requirements.',
-  '- "more_work": there are clear problems the student can fix. Start the feedback with the heading "More work is needed."',
-  '- "teacher_review": you can\'t tell reliably (for example, a valid but very different approach, or unclear reference code), or the submission contains something a teacher should see. Tell the student their teacher will take a look.',
+  '- "more_work": there are clear problems the student can fix.',
+  '- "teacher_review": you can\'t tell reliably (for example, a valid but very different approach, or unclear reference code), or the submission contains something a teacher should see. Say their teacher will take a look.',
   '',
-  'Feedback format (the "feedback sandwich"), in Markdown, 3 to 5 short paragraphs, warm and at the level of the lesson:',
-  '1. Start with what the student did well.',
-  '2. Then give one to three hints, not answers.',
-  '3. End with encouragement and a clear next step.',
+  'Feedback (the "feedback sandwich"), warm and at the level of the lesson, in three parts. The app adds the headings, so do not write headings:',
+  '1. praise: what the student did well, specific to their code.',
+  '2. hints: one or two hints, most important first. Not answers.',
+  '3. next_step: encouragement and a clear next step.',
 ].join('\n');
 
 function cfg(key) {
@@ -798,8 +798,13 @@ function submitCode(unitId, code, confirmedRan) {
                              lessonTask_(String(unit['Content (Markdown)'] || '')));
       aiDetails = (result.guard ? 'Speed guard: ' + result.guard + ', so the backup answered. ' : '') + describeAi_(result.diag, result.tries);
       // Only a sketch the student says compiled and ran can complete the activity.
-      if (!confirmedRan && result.status === 'verified') {
-        result = Object.assign({}, result, { status: 'help', feedback: result.feedback + '\n\n**Next step:** upload it to your board. When it compiles and runs, tick "My sketch compiled and ran on my board" and check it again to complete this activity.' });
+      if (!confirmedRan && (result.status === 'verified' || result.status === 'more_work')) {
+        const runFirst = 'Upload it to your board. When it compiles and runs, tick "My sketch compiled and ran on my board" and check it again to complete this activity.';
+        const status = result.status === 'verified' ? 'help' : 'more_work';
+        const feedback = result.parts
+          ? renderFeedback_('help', status === 'help' ? Object.assign({}, result.parts, { next_step: runFirst }) : result.parts)
+          : result.feedback + (status === 'help' ? '\n\n**Next step:** ' + runFirst : '');
+        result = Object.assign({}, result, { status: status, feedback: feedback });
       }
     } catch (e) {
       aiError = String((e && (e.detail || e.message)) || e).slice(0, 1000);
@@ -936,6 +941,37 @@ function scrubNames_(text) {
 
 function escapeRe_(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
+/** The reply format. Always added, and it overrides any format wording in the Prompts sheet. The app adds the headings. */
+const OUTPUT_FORMAT = [
+  'Reply as JSON with these fields. This overrides any other format instructions above.',
+  '- status: "verified", "more_work" or "teacher_review".',
+  '- praise: 1 to 3 sentences on what the student did well, specific to their code.',
+  '- hints: an array of 1 or 2 hints, most important first. Each hint is 1 to 3 sentences: a question, clue or small experiment that leads the student to the problem without giving the answer. If the sketch looks complete, give one optional challenge to take it further, or an empty array.',
+  '- next_step: 1 or 2 encouraging sentences with a clear next step.',
+  'Do not write headings, and do not write the words "More work is needed" or "Great start": the app adds those. Use Markdown inline code for code words, like `setup()`.',
+].join('\n');
+
+/** Headings for each kind of reply, so the feedback looks the same whichever model answered. */
+const FEEDBACK_HEADINGS = {
+  verified: ['Great work!', 'Try this next', 'Keep it up!'],
+  more_work: ['Great start!', 'More work is needed.', 'Keep up the great work!'],
+  help: ['Great start!', 'Hints to get it working', 'Keep going!'],
+  teacher_review: ['Thanks for sending this!', 'Your teacher will take a look', 'Keep going!'],
+};
+
+/** Builds the feedback the student sees from the AI's three parts: praise, hints and next step, each under a heading. */
+function renderFeedback_(style, f) {
+  const h = FEEDBACK_HEADINGS[style] || FEEDBACK_HEADINGS.more_work;
+  const clean = t => String(t || '').replace(/^\s*#+\s*/gm, '')
+    .replace(/^\s*\**\s*(More work is needed|Great start|Great work|Keep up the great work)[.!]?\s*\**\s*/i, '').trim();
+  const hints = [].concat(f.hints || []).map(clean).filter(Boolean).slice(0, 2);
+  const parts = [];
+  if (clean(f.praise)) parts.push('### ' + h[0] + '\n\n' + clean(f.praise));
+  if (hints.length) parts.push('### ' + h[1] + '\n\n' + hints.join('\n\n'));
+  if (clean(f.next_step)) parts.push('### ' + h[2] + '\n\n' + clean(f.next_step));
+  return parts.join('\n\n');
+}
+
 /** Always added to whatever prompt is in the Prompts sheet, so these rules hold even if the prompt is edited. */
 const HINT_RULES = [
   'Rules that always apply:',
@@ -960,7 +996,7 @@ function aiPrompt_(studentCode, expectedCode, unitTitle, confirmedRan, task) {
   const system = String(promptRow ? promptRow['Prompt text'] : RECOMMENDED_PROMPT)
     .replace(/You MUST return your analysis using the provided tool\.?/i, '')
     + '\n\n' + HINT_RULES
-    + '\n\nReturn JSON with "status" ("verified", "more_work" or "teacher_review") and "feedback" (Markdown, under 250 words).';
+    + '\n\n' + OUTPUT_FORMAT;
   // Keep the reference to a sensible size: identical blocks once, and no more than about 12,000 characters.
   const blocks = [...new Set(String(expectedCode).split('\n\n---\n\n'))];
   let ref = '';
@@ -989,9 +1025,11 @@ function aiCall_(model, level, prompt) {
         type: 'OBJECT',
         properties: {
           status: { type: 'STRING', enum: ['verified', 'more_work', 'teacher_review'] },
-          feedback: { type: 'STRING' },
+          praise: { type: 'STRING' },
+          hints: { type: 'ARRAY', items: { type: 'STRING' } },
+          next_step: { type: 'STRING' },
         },
-        required: ['status', 'feedback'],
+        required: ['status', 'praise', 'hints', 'next_step'],
       },
     },
   };
@@ -1045,13 +1083,16 @@ function aiCall_(model, level, prompt) {
   noteSecs_(model, diag.seconds);
   const text = ((cand.content && cand.content.parts) || []).filter(p => !p.thought).map(p => p.text || '').join('').trim();
   const parsed = parseAiJson_(text);
-  if (!parsed || !String(parsed.feedback || '').trim()) {
+  const hasParts = parsed && (String(parsed.praise || '').trim() || [].concat(parsed.hints || []).join('').trim());
+  if (!parsed || (!hasParts && !String(parsed.feedback || '').trim())) {
     return { ok: false, kind: 'empty', diag: diag,
              error: diag.finish === 'MAX_TOKENS' ? 'The AI used its whole token allowance thinking and gave no reply'
                : 'No usable reply (finish reason: ' + (diag.finish || 'none') + ')' };
   }
   const status = ['verified', 'more_work', 'teacher_review'].indexOf(parsed.status) >= 0 ? parsed.status : 'teacher_review';
-  return { ok: true, status: status, feedback: String(parsed.feedback).trim(), diag: diag };
+  const parts = hasParts ? { praise: parsed.praise, hints: parsed.hints, next_step: parsed.next_step } : null;
+  return { ok: true, status: status, parts: parts, diag: diag,
+           feedback: parts ? renderFeedback_(status, parts) : String(parsed.feedback).trim() };
 }
 
 /** JSON mode should give plain JSON, but accept a reply wrapped in a code fence or with text around it. */
@@ -1121,7 +1162,7 @@ function evaluateCode_(studentCode, expectedCode, unitTitle, confirmedRan, task,
     const r = aiCall_(model, level, prompt);
     tries.push(Object.assign({}, r.diag, { error: r.error || '' }));
     if (r.ok) {
-      return { status: r.status, feedback: r.feedback, diag: r.diag, tries: tries, guard: guard ? guard.why : '',
+      return { status: r.status, feedback: r.feedback, parts: r.parts, diag: r.diag, tries: tries, guard: guard ? guard.why : '',
                seconds: Math.round((Date.now() - started) / 100) / 10 };
     }
     const elapsed = (Date.now() - started) / 1000;
