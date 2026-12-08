@@ -254,6 +254,21 @@ function resetStudentPreview() {
   });
 }
 
+/** In student preview, set exactly which activities the teacher's test student has unlocked (for testing or demos). */
+function setPreviewUnlocks(unitIds) {
+  const me = requireTeacher_();
+  if (!previewOn_()) throw new Error('Turn on "View as a student" first.');
+  const id = 'PV-' + me.id, ss = course_();
+  const want = new Set([].concat(unitIds || []).map(Number));
+  return withLock_(() => {
+    archiveRows_(ss, 'UnitBypasses', o => o['Student ID'] === id && !want.has(Number(o['Unit ID'])), 'Preview unlocks changed');
+    const have = new Set(readTable_(ss, 'UnitBypasses').filter(b => b['Student ID'] === id).map(b => Number(b['Unit ID'])));
+    appendRows_(ss, 'UnitBypasses', [...want].filter(u => !have.has(u)).map(u => ({ 'Student ID': id, 'Unit ID': u,
+      'Bypassed by': me.id, 'Reason': 'Teacher preview (testing or demonstration)', 'Created': new Date() })));
+    return want.size;
+  });
+}
+
 function realMe_() {
   const email = (Session.getActiveUser().getEmail() || '').toLowerCase();
   if (!email) throw new Error('Could not read your board email. Make sure you are signed in with your HDSB account.');
