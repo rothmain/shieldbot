@@ -273,7 +273,7 @@ function adminExams() {
   return readTable_(ss, 'Exams').map(examFromRow_).map(e => {
     const plan = planExam_(e);
     const mine = attempts.filter(a => String(a['Exam ID']) === e.id);
-    const sub = mine.filter(a => truthy_(a['Submitted?']));
+    const sub = mine.filter(a => truthy_(a['Submitted?']) && !isPreviewId_(a['Student ID']));
     const avg = sub.length ? Math.round(100 * sub.reduce((s, a) => s + (Number(a['Score correct']) / Math.max(1, Number(a['Score total']))), 0) / sub.length) : null;
     return Object.assign({}, e, { plan: { count: plan.questionIds.length, pool: plan.pool, pace: plan.pace },
                                   submitted: sub.length, inProgress: mine.length - sub.length, average: avg });
@@ -343,12 +343,12 @@ function adminExamResults(id) {
   const units = {};
   readTable_(ss, 'Units').forEach(u => units[u['Unit ID']] = u['Title']);
   const pct = a => Number(a['Score total']) ? Number(a['Score correct']) / Number(a['Score total']) : 0;
-  const sub = attempts.filter(a => truthy_(a['Submitted?'])).sort((a, b) => pct(b) - pct(a));
+  const sub = attempts.filter(a => truthy_(a['Submitted?']) && !isPreviewId_(a['Student ID'])).sort((a, b) => pct(b) - pct(a));
   // Upper and lower 27% groups for a discrimination index per question.
   const k = Math.max(1, Math.round(sub.length * 0.27));
   const upper = new Set(sub.slice(0, k).map(a => a['Student ID'])), lower = new Set(sub.slice(-k).map(a => a['Student ID']));
   const items = {};
-  resp.forEach(r => {
+  resp.filter(r => !isPreviewId_(r['Student ID'])).forEach(r => {
     const it = items[r['Question ID']] = items[r['Question ID']] || { n: 0, correct: 0, up: [0, 0], lo: [0, 0], secs: [], picks: { A: 0, B: 0, C: 0, D: 0 } };
     it.n++; if (r['Correct?'] === true) it.correct++;
     it.picks[r['Selected']] = (it.picks[r['Selected']] || 0) + 1;
@@ -357,7 +357,7 @@ function adminExamResults(id) {
     if (Number(r['Seconds taken']) > 0) it.secs.push(Number(r['Seconds taken']));
   });
   return {
-    attempts: attempts.map(a => ({ studentId: a['Student ID'], name: (names[a['Student ID']] || {}).name || (names[a['Student ID']] || {}).email || a['Student ID'],
+    attempts: attempts.map(a => ({ studentId: a['Student ID'], name: isPreviewId_(a['Student ID']) ? 'Student preview (' + a['Student ID'].slice(3) + ')' : (names[a['Student ID']] || {}).name || (names[a['Student ID']] || {}).email || a['Student ID'],
       submitted: truthy_(a['Submitted?']), correct: Number(a['Score correct']) || 0, total: Number(a['Score total']) || 0,
       elapsed: Number(a['Elapsed seconds']) || 0 })).sort((a, b) => String(a.name).localeCompare(String(b.name))),
     items: Object.keys(items).map(qid => {

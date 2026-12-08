@@ -187,7 +187,9 @@ function adminStudentDetail(studentId) {
   });
   const bypass = {};
   readTable_(ss, 'UnitBypasses').filter(b => b['Student ID'] === studentId).forEach(b => bypass[b['Unit ID']] = b['Reason'] || true);
-  return { quiz: quiz, attempts: attempts, code: code, bypass: bypass };
+  const history = {};
+  allCodeHistory_(studentId).forEach(h => (history[h.unitId] = history[h.unitId] || []).push(h));
+  return { quiz: quiz, attempts: attempts, code: code, bypass: bypass, history: history };
 }
 
 // ---------- student actions ----------

@@ -32,6 +32,7 @@
   .adm .exunits { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:10px; }
   .adm .exch { border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:#fafcff; }
   .adm .exch label { display:flex; gap:6px; align-items:baseline; font-size:14px; padding:2px 0; } .adm .exch .chh { border-bottom:1px solid var(--line); padding-bottom:6px; margin-bottom:4px; }
+  .adm details.hrow { border-top:1px solid var(--line); padding:6px 0; } .adm details.hrow summary { cursor:pointer; font-size:14px; }
   .adm .exch small { white-space:nowrap; }
   .adm .explan { display:flex; gap:10px; align-items:center; background:var(--brand-l); color:var(--brand-d); border-radius:10px; padding:12px 14px; margin:14px 0; min-height:20px; }
   .adm .hist { display:flex; gap:12px; align-items:flex-end; height:150px; }
@@ -225,7 +226,10 @@ function renderDetail() {
       ${c.note ? `<p><strong>Your note:</strong> ${esc(c.note)}</p>` : ''}
       ${c.feedback ? `<div class="ai-box"><p class="ai-label">AI feedback (${esc(c.aiResult)})</p>${md(c.feedback)}</div>` : ''}
       <div class="row"><input type="text" class="cn" placeholder="Note to the student (optional)" style="flex:1">
-        <button class="btn sm ok ca">Approve</button><button class="btn sm warn cr">More work needed</button></div>`);
+        <button class="btn sm ok ca">Approve</button><button class="btn sm warn cr">More work needed</button></div>
+      ${(x.history[u] || []).length ? `<h3 style="margin:14px 0 6px">Every submission (${x.history[u].length})</h3>` + x.history[u].map(h => `<details class="hrow"><summary><b>Attempt ${esc(h.n)}</b> · ${esc(String(h.at).slice(0, 16).replace('T', ' '))} · ${esc(h.result)}${h.decision ? ' · teacher: ' + esc(h.decision) : ''}${h.error ? ' · <span style="color:var(--bad)">AI unavailable</span>' : ''}</summary>
+        <pre>${esc(h.code)}</pre>${h.feedback ? `<div class="ai-box"><p class="ai-label">AI feedback${h.model ? ' · ' + esc(h.model) : ''}</p>${md(h.feedback)}</div>` : ''}
+        ${h.note ? `<p><strong>Your note:</strong> ${esc(h.note)}</p>` : ''}${h.error ? `<p class="muted">AI error: ${esc(h.error)}</p>` : ''}</details>`).join('') : ''}`);
       td.querySelector('.ca').onclick = async e => { await act(e.target, 'decideSubmission', c.row, s.id, u, 'approved', td.querySelector('.cn').value); openStudent(s.id); };
       td.querySelector('.cr').onclick = async e => { await act(e.target, 'decideSubmission', c.row, s.id, u, 'rejected', td.querySelector('.cn').value); openStudent(s.id); }; };
     tr.querySelector('.byp').onchange = async e => {

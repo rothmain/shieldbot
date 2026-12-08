@@ -206,7 +206,39 @@ function newId_(prefix, existing) {
  * Returns {id, role} for the signed-in user. Staff get role 'teacher'/'admin'.
  * A new student gets a permanent RD- ID on first visit; returning students are matched by board email.
  */
+/** Who is signed in. A teacher who turned on "View as a student" gets a private preview student. */
 function whoAmI_() {
+  const me = realMe_();
+  if (me.role !== 'student' && previewOn_()) {
+    return { id: 'PV-' + me.id, role: 'student', preview: true, staffId: me.id };
+  }
+  return me;
+}
+
+function previewKey_() { return 'PREVIEW:' + (Session.getActiveUser().getEmail() || '').toLowerCase(); }
+function previewOn_() { return PropertiesService.getScriptProperties().getProperty(previewKey_()) === '1'; }
+const isPreviewId_ = id => /^PV-/.test(String(id));
+
+/** Turn "View as a student" on or off for the signed-in teacher. */
+function setStudentPreview(on) {
+  requireTeacher_();
+  const props = PropertiesService.getScriptProperties();
+  if (on) props.setProperty(previewKey_(), '1'); else props.deleteProperty(previewKey_());
+  return true;
+}
+
+/** Clear the teacher's preview student so it starts from the first activity again. */
+function resetStudentPreview() {
+  const me = requireTeacher_();
+  const id = 'PV-' + me.id, ss = course_();
+  return withLock_(() => {
+    ['QuizResponses', 'QuizAttempts', 'CodeSubmissions', 'UnitFeedback', 'UnitBypasses', 'ExamAttempts', 'ExamResponses']
+      .forEach(n => { if (ss.getSheetByName(n)) archiveRows_(ss, n, o => o['Student ID'] === id, 'Preview reset'); });
+    return true;
+  });
+}
+
+function realMe_() {
   const email = (Session.getActiveUser().getEmail() || '').toLowerCase();
   if (!email) throw new Error('Could not read your board email. Make sure you are signed in with your HDSB account.');
   const cache = CacheService.getScriptCache();
@@ -240,7 +272,7 @@ function whoAmI_() {
 
 /** Staff always may use the AI check; a student only when the Roster says "Yes" under AI consent. */
 function hasAiConsent_(me) {
-  if (me.role !== 'student') return true;
+  if (me.role !== 'student' || me.preview) return true;
   const row = readTable_(roster_(), 'Students').find(s => s['Student ID'] === me.id);
   return !!row && /^(y|yes|true)$/i.test(String(row['AI consent']).trim());
 }
@@ -373,6 +405,7 @@ function quizState_(me, unitId, qs) {
 
 // ---------- dashboard ----------
 function displayName_(me) {
+  if (me.preview) return 'Student preview';
   if (me.role === 'student') {
     const r = readTable_(roster_(), 'Students').find(s => s['Student ID'] === me.id);
     return r ? String(r['Full name'] || '') : '';
@@ -406,7 +439,7 @@ function getDashboard() {
   });
   const name = displayName_(me);
   return {
-    role: me.role, id: me.id, name: name, firstName: name.split(' ')[0] || '',
+    role: me.role, preview: !!me.preview, id: me.id, name: name, firstName: name.split(' ')[0] || '',
     brand: { title: cfg('COURSE_TITLE'), tagline: cfg('COURSE_TAGLINE'), logo: logoUri_() },
     passPercent: Number(cfg('PASS_PERCENT')), credit: cfg('CREDIT'), disclosure: cfg('AI_DISCLOSURE'),
     stats: { attempted: attempted, correct: correct, score: attempted ? Math.round(100 * correct / attempted) : null,
@@ -489,21 +522,31 @@ function codeStatus_(sub) {
 }
 
 // ---------- code history (every attempt is kept) ----------
-const CODE_HISTORY_HEADERS = ['Student ID', 'Unit ID', 'Attempt #', 'Submitted at', 'Submitted code', 'AI result', 'AI feedback'];
+// Every submission is a row here, with the AI's result and feedback word for word. Teacher decisions are added to the
+// same row. Resets never remove these rows, so the full record stays in the course sheet.
+const CODE_HISTORY_HEADERS = ['Student ID', 'Unit ID', 'Attempt #', 'Submitted at', 'Submitted code', 'AI result', 'AI feedback',
+                              'Submission ID', 'AI model', 'AI error', 'Teacher decision', 'Teacher note', 'Reviewed at', 'Reviewed by'];
 
 function historySheet_(ss) {
   let sh = ss.getSheetByName('CodeHistory');
   if (!sh) { sh = ss.insertSheet('CodeHistory'); sh.appendRow(CODE_HISTORY_HEADERS); sh.setFrozenRows(1); }
+  else ensureColumns_(ss, 'CodeHistory', CODE_HISTORY_HEADERS);
   return sh;
 }
 
-function codeHistory_(me, unitId) {
+function allCodeHistory_(studentId, unitId) {
   const ss = course_();
   historySheet_(ss);
-  return readTable_(ss, 'CodeHistory').filter(h => h['Student ID'] === me.id && h['Unit ID'] === unitId)
-    .sort((a, b) => b['Attempt #'] - a['Attempt #']).slice(0, 15)
-    .map(h => ({ n: h['Attempt #'], at: h['Submitted at'] instanceof Date ? h['Submitted at'].toISOString() : '',
-                 code: h['Submitted code'], result: h['AI result'], feedback: h['AI feedback'] }));
+  return readTable_(ss, 'CodeHistory').filter(h => h['Student ID'] === studentId && (unitId === undefined || h['Unit ID'] === unitId))
+    .sort((a, b) => ((b['Submitted at'] instanceof Date ? b['Submitted at'].getTime() : 0) - (a['Submitted at'] instanceof Date ? a['Submitted at'].getTime() : 0))
+                    || (Number(b['Attempt #']) - Number(a['Attempt #'])))
+    .map(h => ({ unitId: h['Unit ID'], n: h['Attempt #'], at: h['Submitted at'] instanceof Date ? h['Submitted at'].toISOString() : '',
+                 code: h['Submitted code'], result: h['AI result'], feedback: h['AI feedback'], model: h['AI model'] || '',
+                 error: h['AI error'] || '', decision: h['Teacher decision'] || '', note: h['Teacher note'] || '' }));
+}
+
+function codeHistory_(me, unitId) {
+  return allCodeHistory_(me.id, unitId).slice(0, 15);
 }
 
 // ---------- unit feedback from students ----------
@@ -586,13 +629,22 @@ function submitCode(unitId, code, confirmedRan) {
   // What is stored: names replaced. What is sent: names replaced AND comments removed.
   // Students without AI consent skip the AI entirely; their code goes to the teacher's review list.
   const stored = scrubNames_(code);
-  const result = hasAiConsent_(me)
-    ? evaluateCode_(stripComments_(stored), expected.join('\n\n---\n\n'), unit['Title'])
-    : { status: 'no_consent', feedback: '' };
+  // If the AI call fails, the attempt is still saved and goes to the teacher, so no submission is ever lost.
+  let result, aiError = '';
+  if (hasAiConsent_(me)) {
+    try { result = evaluateCode_(stripComments_(stored), expected.join('\n\n---\n\n'), unit['Title']); }
+    catch (e) {
+      aiError = String(e && e.message || e).slice(0, 500);
+      result = { status: 'teacher_review', feedback: 'The automatic code check could not run just now, so your teacher will review this submission. You can keep going.' };
+    }
+  } else {
+    result = { status: 'no_consent', feedback: '' };
+  }
+  const subId = 'cs' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
   let saved;
   withLock_(() => {
-    ensureColumns_(ss, 'CodeSubmissions', CODE_REVIEW_COLUMNS);
+    ensureColumns_(ss, 'CodeSubmissions', CODE_REVIEW_COLUMNS.concat(['Submission ID']));
     const existing = readTable_(ss, 'CodeSubmissions')
       .find(c => c['Student ID'] === me.id && c['Unit ID'] === unitId);
     // A teacher-confirmed unlock is never taken away by a later AI result; an AI "Looks complete" can be.
@@ -602,7 +654,7 @@ function submitCode(unitId, code, confirmedRan) {
       'AI feedback': result.feedback, 'AI result': AI_RESULT[result.status],
       'Verified?': result.status === 'verified' || keep,
       'Teacher decision': (result.status === 'teacher_review' || result.status === 'no_consent') ? DECISION.pending : '',
-      'Teacher note': '', 'Reviewed at': '', 'Student confirmed it ran': true,
+      'Teacher note': '', 'Reviewed at': '', 'Student confirmed it ran': true, 'Submission ID': subId,
     };
     if (existing) {
       row['Tries'] = (Number(existing['Tries']) || 0) + 1;
@@ -612,8 +664,12 @@ function submitCode(unitId, code, confirmedRan) {
       appendRow_(ss, 'CodeSubmissions', row);
     }
     saved = row;
-    const hs = historySheet_(ss);
-    hs.appendRow([me.id, unitId, row['Tries'], row['Submitted at'], stored, row['AI result'], result.feedback]);
+    historySheet_(ss);
+    const n = readTable_(ss, 'CodeHistory').filter(h => h['Student ID'] === me.id && h['Unit ID'] === unitId).length + 1;
+    appendRow_(ss, 'CodeHistory', { 'Student ID': me.id, 'Unit ID': unitId, 'Attempt #': n, 'Submitted at': row['Submitted at'],
+      'Submitted code': stored, 'AI result': row['AI result'], 'AI feedback': result.feedback, 'Submission ID': subId,
+      'AI model': result.status === 'no_consent' || aiError ? '' : cfg('GEMINI_MODEL'),
+      'AI error': aiError, 'Teacher decision': row['Teacher decision'] });
   });
   return codeStatus_(saved);
 }
@@ -788,7 +844,7 @@ function openReview() {
 }
 
 function requireTeacher_() {
-  const me = whoAmI_();
+  const me = realMe_();
   if (me.role === 'student') throw new Error('Only teachers can review submissions.');
   return me;
 }
@@ -803,7 +859,7 @@ function getReviewQueue() {
   readTable_(roster_(), 'Students').forEach(s => names[s['Student ID']] = s['Full name'] || s['Board email']);
   const subs = readTable_(ss, 'CodeSubmissions');
   const view = c => ({
-    row: c._row, studentId: c['Student ID'], name: names[c['Student ID']] || '', unitId: c['Unit ID'],
+    row: c._row, studentId: c['Student ID'], name: isPreviewId_(c['Student ID']) ? 'Student preview' : names[c['Student ID']] || '', unitId: c['Unit ID'],
     unit: units[c['Unit ID']] || '', code: c['Submitted code'], feedback: c['AI feedback'],
     aiResult: c['AI result'] || '', decision: c['Teacher decision'] || '', tries: c['Tries'],
     at: c['Submitted at'] instanceof Date ? c['Submitted at'].toISOString() : String(c['Submitted at'] || ''),
@@ -817,7 +873,7 @@ function getReviewQueue() {
 
 /** decision: 'approved' unlocks the next unit; 'rejected' sends the student back to revise. */
 function decideSubmission(row, studentId, unitId, decision, note) {
-  requireTeacher_();
+  const teacher = requireTeacher_();
   const ss = course_();
   return withLock_(() => {
     const c = readTable_(ss, 'CodeSubmissions').find(x => x._row === row);
@@ -830,6 +886,13 @@ function decideSubmission(row, studentId, unitId, decision, note) {
       'Teacher note': String(note || ''),
       'Reviewed at': new Date(),
     });
+    // Record the decision on that attempt in the review log too.
+    historySheet_(ss);
+    const hist = readTable_(ss, 'CodeHistory').filter(h => h['Student ID'] === studentId && h['Unit ID'] === unitId);
+    const h = (c['Submission ID'] && hist.find(x => x['Submission ID'] === c['Submission ID'])) ||
+              hist.sort((a, b) => (b['Submitted at'] instanceof Date ? b['Submitted at'] : 0) - (a['Submitted at'] instanceof Date ? a['Submitted at'] : 0))[0];
+    if (h) updateRow_(ss, 'CodeHistory', h._row, { 'Teacher decision': decision === 'approved' ? DECISION.approved : DECISION.rejected,
+      'Teacher note': String(note || ''), 'Reviewed at': new Date(), 'Reviewed by': teacher.id });
     return true;
   });
 }

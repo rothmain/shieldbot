@@ -183,14 +183,24 @@
   .tool h3 { margin:0; font-size:16px; } .tool p { margin:2px 0 0; }
   footer { max-width:1120px; margin:0 auto; padding:0 20px 30px; color:var(--muted); font-size:13px; text-align:center; }
   .fbform textarea { width:100%; min-height:70px; border:1px solid var(--line); border-radius:10px; padding:10px; font:15px/1.4 Inter, sans-serif; }
+  /* students type code themselves: lesson code can't be selected or copied */
+  body.protect pre, body.protect code { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+  .typenote { display:flex; gap:8px; align-items:center; font-size:13px; color:var(--muted); margin:-4px 0 10px; }
+  #pvbar { display:none; background:linear-gradient(90deg,#fff3e2,#ffe7c4); border-bottom:1px solid #f6d6a8; }
+  #pvbar.on { display:block; }
+  #pvbar .in { max-width:1120px; margin:0 auto; padding:9px 20px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; font-size:14px; color:#7a4608; }
+  #pvbar .in b { color:#5c3405; } #pvbar .sp { flex:1; }
+  #pvbar button { border:1px solid #e9b36c; background:#fff; color:#7a4608; border-radius:8px; padding:5px 11px; font:600 13px Inter; cursor:pointer; display:inline-flex; gap:6px; align-items:center; }
   @media (max-width:640px) { .brand .t { display:none; } .hero { flex-wrap:wrap; } .hero .go { margin-left:0; } }
 </style>
 </head>
 <body>
 <header><div class="hwrap">
   <a class="brand" id="home"><img id="logo" alt="Rothmain"><span class="t" id="ctitle"></span></a>
-  <div class="hright"><button id="adminBtn" class="hbtn" style="display:none"><i data-lucide="settings"></i> Teacher tools</button><span id="who"></span></div>
+  <div class="hright"><button id="pvBtn" class="hbtn" style="display:none"><i data-lucide="eye"></i> View as a student</button><button id="adminBtn" class="hbtn" style="display:none"><i data-lucide="settings"></i> Teacher tools</button><span id="who"></span></div>
 </div></header>
+<div id="pvbar"><div class="in"><i data-lucide="eye"></i><span><b>Student preview:</b> this is what students see. Your work here goes to a private test student.</span><span class="sp"></span>
+  <button id="pvReset"><i data-lucide="rotate-ccw"></i> Start over</button><button id="pvExit"><i data-lucide="log-out"></i> Back to teacher view</button></div></div>
 <main id="app"><div class="loading"><span class="spin dark"></span> Loading your course…</div></main>
 <footer id="foot"></footer>
 <div class="toast" id="toast"></div>
@@ -246,6 +256,7 @@ function decorateCode(root) {
     c.innerHTML = highlight(raw);
     const w = document.createElement('div'); w.className = 'codewrap';
     pre.replaceWith(w); w.appendChild(pre);
+    if (protecting()) return;                       // students don't get a Copy button
     const b = document.createElement('button'); b.className = 'copy'; b.innerHTML = I('copy') + 'Copy';
     b.onclick = () => { navigator.clipboard.writeText(raw).then(() => { b.innerHTML = I('check') + 'Copied'; icons(); setTimeout(() => { b.innerHTML = I('copy') + 'Copy'; icons(); }, 1500); }); };
     w.appendChild(b);
@@ -261,9 +272,49 @@ function brand() {
   document.getElementById('who').textContent = dash.name || '';
   const ab = document.getElementById('adminBtn');
   if (dash.role !== 'student') { ab.style.display = ''; ab.onclick = () => showAdmin(); }
+  const pb = document.getElementById('pvBtn');
+  if (dash.role !== 'student') { pb.style.display = ''; pb.onclick = () => setPreview(true); }
+  document.getElementById('pvbar').classList.toggle('on', !!dash.preview);
+  document.body.classList.toggle('protect', dash.role === 'student');
   document.getElementById('home').onclick = () => go({ name: 'home' });
   document.getElementById('foot').innerHTML = [dash.disclosure, dash.credit].filter(Boolean).map(esc).join('<br>');
 }
+async function setPreview(on) {
+  loading(on ? 'Opening the student view…' : 'Back to the teacher view…');
+  try { await call('setStudentPreview', on); } catch (e) { fail(e); }
+  homeTab = 'lessons'; go({ name: 'home' });
+}
+document.getElementById('pvExit').onclick = () => setPreview(false);
+document.getElementById('pvReset').onclick = async () => {
+  if (!confirm('Clear everything your test student has done, so the preview starts again from the first activity?')) return;
+  loading('Starting over…');
+  try { await call('resetStudentPreview'); toast('Preview reset'); } catch (e) { fail(e); }
+  go({ name: 'home' });
+};
+
+// ---------- code protection: students type the lesson code themselves ----------
+const PROTECT_MSG = 'Copying code is turned off. Type it yourself: that is how you learn it.';
+const protecting = () => document.body.classList.contains('protect');
+function selectionTouchesCode() {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount || sel.isCollapsed) return false;
+  const blocks = document.querySelectorAll('pre, code');
+  for (let i = 0; i < sel.rangeCount; i++) {
+    const r = sel.getRangeAt(i);
+    for (const el of blocks) if (r.intersectsNode(el)) return true;
+  }
+  return false;
+}
+['copy', 'cut'].forEach(type => document.addEventListener(type, e => {
+  if (!protecting()) return;
+  const t = e.target && e.target.closest ? e.target : (e.target && e.target.parentElement);
+  if (t && t.closest && t.closest('textarea, input')) return;        // a student's own typing is theirs to copy
+  if (selectionTouchesCode()) { e.preventDefault(); toast(PROTECT_MSG, true); }
+}, true));
+['contextmenu', 'dragstart'].forEach(type => document.addEventListener(type, e => {
+  if (protecting() && e.target && e.target.closest && e.target.closest('pre, code')) e.preventDefault();
+}, true));
+
 function go(v) {
   view = v;
   if (v.name === 'home') return loadDashboard();
