@@ -1,0 +1,121 @@
+<style>
+  .exam-card { display:flex; align-items:center; gap:16px; }
+  .exam-card .grow { flex:1; } .exam-card h3 { margin:0; font-size:17px; } .exam-card p { margin:3px 0 0; }
+  .ex-top { position:sticky; top:62px; z-index:10; display:flex; align-items:center; gap:14px; background:#fff; border:1px solid var(--line);
+            border-radius:var(--radius); padding:12px 18px; box-shadow:var(--shadow); margin-bottom:16px; flex-wrap:wrap; }
+  .ex-top h2 { margin:0; font-size:18px; flex:1; }
+  .timer { display:inline-flex; align-items:center; gap:8px; font:700 20px 'JetBrains Mono', monospace; padding:6px 14px; border-radius:10px; background:var(--brand-l); color:var(--brand-d); }
+  .timer.low { background:var(--bad-l); color:var(--bad); animation:pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity:.6; } }
+  .qnav { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:16px; }
+  .qnav button { width:36px; height:36px; border-radius:9px; border:1.5px solid var(--line); background:#fff; font:600 13px Inter; cursor:pointer; color:var(--muted); }
+  .qnav button.ans { background:var(--brand); border-color:var(--brand); color:#fff; }
+  .qnav button.cur { box-shadow:0 0 0 3px #b9cfea; }
+  .opt.sel { border-color:var(--brand); background:var(--brand-l); } .opt.sel .L { background:var(--brand); border-color:var(--brand); color:#fff; }
+  .saving { font-size:13px; color:var(--muted); }
+</style>
+<script>
+let EX = null;   // current exam session
+
+function renderExamList(hp) {
+  hp.innerHTML = dash.exams.map(e => `<div class="card exam-card">
+      <div class="num ${e.done ? 'done' : ''}">${I(e.done ? 'check' : 'file-check')}</div>
+      <div class="grow"><h3>${esc(e.title)}</h3><p class="muted">${esc(e.description || '')}${e.description ? ' · ' : ''}${e.duration} minutes</p></div>
+      ${e.done ? `<span class="pill ok">${e.score ? `${e.score.correct} / ${e.score.total}` : 'Submitted'}</span>` : ''}
+      <button class="btn ${e.done ? 'ghost' : ''}" data-e="${esc(e.id)}">${e.done ? 'View results' : e.started ? 'Resume' : 'Open'} ${I('arrow-right')}</button></div>`).join('')
+    || '<p class="muted">No exams right now.</p>';
+  hp.querySelectorAll('[data-e]').forEach(b => b.onclick = () => go({ name: 'exam', id: b.dataset.e }));
+  icons();
+}
+
+async function openExam(id) {
+  loading('Loading exam…');
+  let r;
+  try { r = await call('getExam', id); } catch (e) { fail(e); return go({ name: 'home' }); }
+  if (r.status === 'done') return renderExamReview(r.review);
+  if (r.status === 'in_progress') return runExam(r.session);
+  const e = r.exam;
+  app.innerHTML = `<div class="crumbs"><a id="eHome">Course</a>${I('chevron-right')}<span>Exams</span></div>
+    <div class="card result"><div class="ic" style="width:64px;height:64px;margin:0 auto 10px;border-radius:16px;display:grid;place-items:center;background:var(--brand-l);color:var(--brand)">${I('file-check')}</div>
+      <h2>${esc(e.title)}</h2>${e.description ? `<p>${esc(e.description)}</p>` : ''}
+      <div class="pills" style="justify-content:center;margin:10px 0 18px"><span class="pill wait">${I('clock')} ${e.duration} minutes</span><span class="pill wait">${I('list-checks')} ${e.questionCount} questions</span></div>
+      <p class="muted">The timer starts when you press Start and keeps running if you leave the page. Your answers save as you go, and you can change them until you submit. When time runs out, your exam is submitted automatically.</p>
+      <button class="btn" id="eStart">${I('play')} Start exam</button></div>`;
+  document.getElementById('eHome').onclick = () => { homeTab = 'exams'; go({ name: 'home' }); };
+  document.getElementById('eStart').onclick = async ev => {
+    ev.target.disabled = true;
+    try { runExam(await call('startExam', id)); } catch (err) { ev.target.disabled = false; fail(err); }
+  };
+  icons();
+}
+
+function runExam(s) {
+  if (s.status === 'done') return renderExamReview(s.review);
+  EX = Object.assign({}, s, { cur: 0, deadline: Date.now() + s.remaining * 1000, shown: Date.now() });
+  drawExam();
+  clearInterval(window._exTimer);
+  window._exTimer = setInterval(tickExam, 1000);
+  tickExam();
+}
+
+function tickExam() {
+  if (!EX) return clearInterval(window._exTimer);
+  const left = Math.max(0, Math.round((EX.deadline - Date.now()) / 1000));
+  const t = document.getElementById('timer');
+  if (t) { t.innerHTML = `${I('clock')} ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; t.className = 'timer' + (left <= 60 ? ' low' : ''); icons(); }
+  if (left <= 0) { clearInterval(window._exTimer); finishExam(true); }
+}
+
+function drawExam() {
+  const q = EX.questions[EX.cur], n = EX.questions.length, answered = Object.keys(EX.answers).length;
+  app.innerHTML = `<div class="ex-top"><h2>${esc(EX.title)}</h2><span class="saving" id="saving"></span><span class="timer" id="timer"></span>
+      <button class="btn" id="exSubmit">${I('send')} Submit</button></div>
+    <div class="qnav">${EX.questions.map((x, i) => `<button data-i="${i}" class="${EX.answers[x.id] ? 'ans' : ''} ${i === EX.cur ? 'cur' : ''}">${i + 1}</button>`).join('')}</div>
+    <div class="q"><div class="text"><span class="qn">${EX.cur + 1} / ${n}</span><span>${esc(q.text)}</span></div>
+      ${q.options.map((o, i) => `<button class="opt ${EX.answers[q.id] === o.key ? 'sel' : ''}" data-k="${o.key}"><span class="L">${'ABCD'[i]}</span><span>${esc(o.text)}</span></button>`).join('')}</div>
+    <div class="navrow"><button class="btn ghost" id="exPrev" ${EX.cur ? '' : 'disabled'}>${I('arrow-left')} Previous</button>
+      <span class="muted">${answered} of ${n} answered</span>
+      <button class="btn ghost" id="exNext" ${EX.cur < n - 1 ? '' : 'disabled'}>Next ${I('arrow-right')}</button></div>`;
+  app.querySelectorAll('.qnav button').forEach(b => b.onclick = () => { EX.cur = Number(b.dataset.i); EX.shown = Date.now(); drawExam(); });
+  document.getElementById('exPrev').onclick = () => { EX.cur--; EX.shown = Date.now(); drawExam(); };
+  document.getElementById('exNext').onclick = () => { EX.cur++; EX.shown = Date.now(); drawExam(); };
+  document.getElementById('exSubmit').onclick = () => {
+    const missing = n - Object.keys(EX.answers).length;
+    if (confirm(missing ? `You have ${missing} unanswered question${missing > 1 ? 's' : ''}. Submit anyway?` : 'Submit your exam? You can\'t change answers after this.')) finishExam(false);
+  };
+  app.querySelectorAll('.opt').forEach(b => b.onclick = async () => {
+    const key = b.dataset.k, secs = Math.round((Date.now() - EX.shown) / 1000);
+    EX.answers[q.id] = key; EX.shown = Date.now();
+    app.querySelectorAll('.opt').forEach(o => o.classList.toggle('sel', o === b));
+    app.querySelector(`.qnav button[data-i="${EX.cur}"]`).classList.add('ans');
+    const sv = document.getElementById('saving'); sv.textContent = 'Saving…';
+    try { await call('saveExamAnswer', EX.id, q.id, key, secs); sv.textContent = 'Saved'; }
+    catch (e) { sv.textContent = ''; fail(e); }
+    if (EX.cur < n - 1) setTimeout(() => { if (EX) { EX.cur++; EX.shown = Date.now(); drawExam(); } }, 350);
+  });
+  tickExam(); icons(); window.scrollTo(0, 0);
+}
+
+async function finishExam(auto) {
+  const id = EX.id; EX = null; clearInterval(window._exTimer);
+  loading(auto ? 'Time is up. Submitting your exam…' : 'Submitting…');
+  try { const r = await call('submitExam', id); renderExamReview(r); refreshState(); }
+  catch (e) { fail(e); go({ name: 'home' }); }
+}
+
+function renderExamReview(r) {
+  const pct = r.total ? Math.round(100 * r.correct / r.total) : 0;
+  app.innerHTML = `<div class="crumbs"><a id="eHome">Course</a>${I('chevron-right')}<span>Exams</span>${I('chevron-right')}<span>${esc(r.title)}</span></div>
+    <div class="card result">${ring(pct, pct >= 80 ? '#1f9d55' : pct >= 60 ? '#2d6db5' : '#f39c1f')}
+      <h2>${r.correct} / ${r.total} correct</h2><p>Time used: ${Math.floor(r.elapsed / 60)} min ${r.elapsed % 60} s</p></div>
+    ${r.showAnswers && r.questions.length ? '<h3>Review</h3>' + r.questions.map((q, i) => {
+      const ok = q.selected === q.correct;
+      return `<div class="q ${ok ? 'right' : 'wrong'}"><div class="text"><span class="qn">${i + 1}.</span><span>${esc(q.text)}</span></div>
+        ${['A', 'B', 'C', 'D'].filter(k => q.options[k] !== '' && q.options[k] != null).map(k => `<button class="opt ${k === q.correct ? 'correct' : k === q.selected ? 'chosen-wrong' : ''}" disabled><span class="L">${k}</span><span>${esc(q.options[k])}</span></button>`).join('')}
+        ${!q.selected ? '<p class="muted">Not answered.</p>' : ''}${q.explanation ? `<div class="exp">${I('lightbulb')}<span>${esc(q.explanation)}</span></div>` : ''}</div>`; }).join('')
+      : `<p class="muted">Your teacher will share the answers later.</p>`}`;
+  document.getElementById('eHome').onclick = () => { homeTab = 'exams'; go({ name: 'home' }); };
+  if (pct >= 80) celebrate();
+  icons(); window.scrollTo(0, 0);
+}
+</script>

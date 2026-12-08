@@ -1,28 +1,49 @@
 <style>
-  .atabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px; }
-  .atabs button { border:1px solid var(--line); background:#fff; padding:7px 12px; border-radius:8px; cursor:pointer; font-size:14px; }
-  .atabs button.on { background:var(--brand); color:#fff; border-color:var(--brand); }
-  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-bottom:14px; }
-  .stat { background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
-  .stat b { display:block; font-size:24px; }
+  .adm .atabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px; }
+  .adm .atabs button { border:1px solid var(--line); background:#fff; padding:7px 12px; border-radius:8px; cursor:pointer; font-size:14px; }
+  .adm .atabs button.on { background:var(--brand); color:#fff; border-color:var(--brand); }
+  .adm .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-bottom:14px; }
+  .adm .stat { display:block; background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .adm .stat b { display:block; font-size:24px; }
   table.grid { border-collapse:collapse; font-size:13px; width:100%; }
   table.grid th, table.grid td { border:1px solid var(--line); padding:4px 6px; text-align:left; vertical-align:top; }
   table.grid th { background:#f1f5f9; position:sticky; top:0; }
-  .scroll { overflow:auto; max-height:70vh; }
-  .c-done { background:#e7f5ec; } .c-todo { background:#fff4ec; } .c-wait { background:#eef4fb; }
-  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0; }
-  .row input[type=text], .row input[type=email], .row input[type=number], .row input[type=password], .row select { padding:6px 8px; border:1px solid var(--line); border-radius:6px; font-size:14px; }
-  .btn.sm { padding:5px 10px; font-size:13px; }
-  .btn.ghost { background:#fff; color:var(--brand); border:1px solid var(--brand); }
-  .btn.warn { background:#b4541a; } .btn.ok { background:var(--ok); }
-  .bar { height:10px; background:var(--brand); border-radius:5px; }
-  .barwrap { background:#eef2f6; border-radius:5px; width:200px; display:inline-block; vertical-align:middle; margin-right:6px; }
+  .adm .scroll { overflow:auto; max-height:70vh; }
+  .adm .c-done { background:#e7f5ec; } .adm .c-todo { background:#fff4ec; } .adm .c-wait { background:#eef4fb; }
+  .adm .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0; }
+  .adm .row input[type=text], .adm .row input[type=email], .adm .row input[type=number], .adm .row input[type=password], .adm .row select { padding:6px 8px; border:1px solid var(--line); border-radius:6px; font-size:14px; }
+  .adm .btn.sm { padding:5px 10px; font-size:13px; }
+  .adm .btn.ghost { background:#fff; color:var(--brand); border:1px solid var(--brand); }
+  .adm .btn.warn { background:#b4541a; } .adm .btn.ok { background:var(--ok); }
+  .adm .abar { height:10px; background:var(--brand); border-radius:5px; }
+  .adm .barwrap { background:#eef2f6; border-radius:5px; width:200px; display:inline-block; vertical-align:middle; margin-right:6px; }
   .adm textarea { min-height:90px; }
   .adm .prompt textarea { min-height:280px; font:13px/1.4 ui-monospace, Consolas, monospace; }
-  .msg { font-size:13px; color:var(--ok); margin-left:6px; }
+  .adm .msg { font-size:13px; color:var(--ok); margin-left:6px; }
   .adm pre { background:#0f1720; color:#e6edf3; padding:10px 12px; border-radius:8px; overflow:auto; font-size:13px; max-height:360px; }
-  .qa { font-size:14px; padding:6px 0; border-top:1px solid var(--line); }
-  .qa .r { color:var(--ok); } .qa .w { color:#b42318; }
+  .adm .qa { font-size:14px; padding:6px 0; border-top:1px solid var(--line); }
+  .adm .qa .r { color:var(--ok); } .adm .qa .w { color:#b42318; }
+  .adm .exrow { display:flex; align-items:center; gap:18px; flex-wrap:wrap; } .adm .exrow .grow { flex:1; min-width:260px; }
+  .adm .exnums { text-align:center; min-width:70px; } .adm .exnums b { display:block; font-size:22px; } .adm .exnums small { color:var(--muted); }
+  .adm .exgrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; margin:10px 0; }
+  .adm .exgrid label { display:flex; flex-direction:column; gap:4px; font-size:13px; font-weight:600; color:var(--muted); }
+  .adm .exgrid input, .adm .exgrid select { padding:8px 10px; border:1px solid var(--line); border-radius:8px; font:14px Inter, sans-serif; color:var(--ink); }
+  .adm .exchecks label { display:inline-flex; gap:6px; align-items:center; margin-right:14px; font-size:14px; }
+  .adm .exunits { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:10px; }
+  .adm .exch { border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:#fafcff; }
+  .adm .exch label { display:flex; gap:6px; align-items:baseline; font-size:14px; padding:2px 0; } .adm .exch .chh { border-bottom:1px solid var(--line); padding-bottom:6px; margin-bottom:4px; }
+  .adm .exch small { white-space:nowrap; }
+  .adm .explan { display:flex; gap:10px; align-items:center; background:var(--brand-l); color:var(--brand-d); border-radius:10px; padding:12px 14px; margin:14px 0; min-height:20px; }
+  .adm .hist { display:flex; gap:12px; align-items:flex-end; height:150px; }
+  .adm .hist > div { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; gap:3px; }
+  .adm .hist span { width:100%; max-width:70px; background:linear-gradient(180deg,var(--brand),var(--brand-d)); border-radius:6px 6px 0 0; min-height:2px; }
+  .adm .hist small { color:var(--muted); font-size:12px; }
+  .adm .item { border-top:1px solid var(--line); padding:12px 0; }
+  .adm .pick { display:grid; grid-template-columns:24px 1fr 160px 44px; gap:8px; align-items:center; font-size:13px; padding:2px 0; }
+  .adm .pick .k { font-weight:700; color:var(--muted); } .adm .pick.key .k, .adm .pick.key .t { color:var(--ok); font-weight:700; }
+  .adm .pick .pb { background:#eef2f6; border-radius:5px; height:10px; overflow:hidden; } .adm .pick .pb span { display:block; height:100%; background:#9fb6d3; }
+  .adm .pick.key .pb span { background:var(--ok); } .adm .pick .n { text-align:right; color:var(--muted); }
+  .adm .pill.bad { background:var(--bad-l); color:var(--bad); border-color:#f3c2c2; } .adm .pill.todo { background:var(--accent-l); color:#8a4e08; border-color:#f6d3a3; }
 </style>
 <script>
 const A = { data: null, tab: 'overview', classFilter: '', search: '', detailId: null, detail: null };
@@ -38,14 +59,15 @@ function renderAdmin() {
   const d = A.data;
   const tabs = [['overview', 'Overview & marks'], ['students', 'Students'], ['classes', 'Classes'],
                 ['reviews', `Code reviews (${d.reviews.pending.length})`], ['feedback', `Feedback (${d.feedback.length})`]];
+  tabs.push(['exams', 'Exams']);
   if (d.isAdmin) tabs.push(['tools', 'Online tools'], ['ai', 'AI settings'], ['staff', 'Staff']);
   app.innerHTML = `<div class="adm">
     <button class="back" id="aback">← Back to the course</button>
     <div class="atabs">${tabs.map(([k, l]) => `<button data-t="${k}" class="${A.tab === k ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>
     <div id="apane"></div></div>`;
-  document.getElementById('aback').onclick = loadDashboard;
+  document.getElementById('aback').onclick = () => go({ name: 'home' });
   app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { A.tab = b.dataset.t; renderAdmin(); });
-  ({ overview: aOverview, students: aStudents, classes: aClasses, reviews: aReviews, feedback: aFeedback,
+  ({ overview: aOverview, students: aStudents, classes: aClasses, reviews: aReviews, feedback: aFeedback, exams: aExams,
      tools: aTools, ai: aAi, staff: aStaff })[A.tab]();
 }
 
@@ -107,7 +129,7 @@ function aOverview() {
       <p class="muted">Column numbers follow the activity order: ${d.units.map((u, i) => `${i + 1}. ${esc(u.title)}`).join(' · ')}</p>
     </div>
     <div class="card"><h2 style="margin-top:0">Average quiz score by activity</h2>
-      ${perUnit.map(p => `<div class="row"><span class="barwrap"><span class="bar" style="display:block;width:${p.avg || 0}%"></span></span>
+      ${perUnit.map(p => `<div class="row"><span class="barwrap"><span class="abar" style="display:block;width:${p.avg || 0}%"></span></span>
         <span>${p.avg === null ? '—' : p.avg + '%'}</span><span class="muted">${esc(p.u.title)} (${p.n})</span></div>`).join('')}
     </div>`;
   wireFilter(aOverview);
@@ -234,8 +256,10 @@ function aClasses() {
       <input type="number" class="cGrade" placeholder="Grade" value="${esc(c.grade || '')}" style="width:70px">
       <input type="text" class="cYear" placeholder="School year" value="${esc(c.year || '')}" size="8">
       <input type="number" class="cSem" placeholder="Sem" value="${esc(c.semester || '')}" style="width:60px">
+      <input type="number" class="cQ" placeholder="Quiz length" title="Questions per quiz for this class (blank = all)" value="${esc(c.quizLength || '')}" style="width:105px">
       <button class="btn sm cSave">${c.code ? 'Save' : 'Create class'}</button></div>`;
-  pane().innerHTML = `<div class="card"><h2 style="margin-top:0">New class</h2>${form({}, -1)}</div>
+  pane().innerHTML = `<div class="card"><h2 style="margin-top:0">New class</h2>${form({}, -1)}
+      <p class="muted">"Quiz length" picks that many questions from each activity's quiz for every student in the class (a fixed random set per student). Leave it blank to use every question.</p></div>
     ${d.classes.map((c, i) => `<div class="card"><h2 style="margin-top:0">${esc(c.name || c.code)} <span class="muted">${count(c.code)} students</span></h2>
       ${form(c, i)}
       <p class="muted">${d.students.filter(s => s.classCode === c.code).map(s => esc(nameOf(s))).join(', ') || 'No students yet. Assign them on the Students tab.'}</p>
@@ -247,7 +271,7 @@ function aClasses() {
     const r = b.parentElement, i = Number(r.dataset.i), orig = i >= 0 ? d.classes[i].code : null;
     const v = cl => r.querySelector(cl).value;
     await act(b, 'adminSaveClass', { code: v('.cCode'), name: v('.cName'), course: v('.cCourse'), grade: v('.cGrade'),
-                                     year: v('.cYear'), semester: v('.cSem') }, orig);
+                                     year: v('.cYear'), semester: v('.cSem'), quizLength: v('.cQ') }, orig);
     showAdmin('classes');
   });
   pane().querySelectorAll('.cDel').forEach(b => b.onclick = async () => {
@@ -326,6 +350,9 @@ function aAi() {
     <div class="row"><label style="width:190px">Gemini API key</label><input type="password" id="apiKey" placeholder="${s.apiKeySet ? 'A key is saved (hidden)' : 'Not set'}" style="flex:1;min-width:240px">
       ${s.apiKeySet ? '<button class="btn sm ghost" id="clrKey">Remove key</button>' : ''}</div>
     <h2>Course settings</h2>
+    ${f('COURSE_TITLE', 'Course title', 'First word shows in orange')}
+    ${f('COURSE_TAGLINE', 'Welcome line')}
+    ${f('LOGO_FILE_ID', 'Logo (Drive file ID or link)', 'Blank uses the Rothmain logo')}
     ${f('PASS_PERCENT', 'Quiz pass mark (%)', '', 'number')}
     ${f('CODE_COOLDOWN_SECONDS', 'Seconds between code checks', '', 'number')}
     ${f('IMAGES_FOLDER_ID', 'Images folder ID or link')}
@@ -374,5 +401,113 @@ function aStaff() {
     tr.querySelector('.stR').onchange = e => act(null, 'adminSaveStaff', x.email, x.name, e.target.value);
     tr.querySelector('.stDel').onclick = async e => { if (!confirm(`Remove ${x.name || x.email} from staff?`)) return; await act(e.target, 'adminRemoveStaff', x.id); showAdmin('staff'); };
   });
+}
+
+// ---------- Exams ----------
+const EXAM_BLANK = { title: '', description: '', unitIds: [], duration: 60, grade: 11, secOverride: '', shuffleQ: true, shuffleA: true,
+                     enabled: false, showAnswers: true, classCodes: [] };
+async function aExams() {
+  pane().innerHTML = '<p class="muted">Loading exams…</p>';
+  let list;
+  try { list = await call('adminExams'); } catch (e) { return fail(e); }
+  A.exams = list;
+  pane().innerHTML = `<div class="row" style="justify-content:space-between"><p class="muted" style="margin:0;max-width:680px">Pick activities, a time limit and a grade. When a student starts, the app chooses the questions that best separate strong and weak understanding (based on past quiz results), sized to fit the time, and freezes that set for their attempt.</p>
+      <button class="btn" id="exNew">${I('plus')} New exam</button></div>
+    ${list.map((e, i) => `<div class="card exrow"><div class="grow"><h2 style="margin:0 0 4px">${esc(e.title)} ${e.enabled ? '<span class="pill ok">Open</span>' : '<span class="pill wait">Closed</span>'}</h2>
+        <p class="muted" style="margin:0">${e.duration} min · grade ${e.grade} · ${e.plan.count} of ${e.plan.pool} questions from ${e.unitIds.length} activit${e.unitIds.length === 1 ? 'y' : 'ies'} · ${e.plan.pace.sec}s per question (${esc(e.plan.pace.source)})${e.classCodes.length ? ' · ' + e.classCodes.map(c => esc(className(c) || c)).join(', ') : ' · all classes'}</p></div>
+        <div class="exnums"><b>${e.submitted}</b><small>submitted</small></div>
+        <div class="exnums"><b>${e.average === null ? '—' : e.average + '%'}</b><small>average</small></div>
+        <div class="row"><button class="btn sm exRes" data-i="${i}">${I('bar-chart-3')} Results</button>
+          <button class="btn sm ghost exEdit" data-i="${i}">${I('pencil')} Edit</button>
+          <button class="btn sm ghost exTog" data-i="${i}">${e.enabled ? 'Close' : 'Open'}</button></div></div>`).join('')
+      || '<div class="card"><p class="muted">No exams yet. Press <b>New exam</b> to build one.</p></div>'}`;
+  document.getElementById('exNew').onclick = () => examForm(Object.assign({}, EXAM_BLANK));
+  pane().querySelectorAll('.exEdit').forEach(b => b.onclick = () => examForm(Object.assign({}, list[b.dataset.i])));
+  pane().querySelectorAll('.exRes').forEach(b => b.onclick = () => examResults(list[b.dataset.i]));
+  pane().querySelectorAll('.exTog').forEach(b => b.onclick = async () => {
+    const e = list[b.dataset.i]; await act(b, 'adminSaveExam', Object.assign({}, e, { enabled: !e.enabled })); aExams();
+  });
+  icons();
+}
+
+function examForm(e) {
+  const d = A.data, chs = d.chapters && d.chapters.length ? d.chapters : [{ id: null, title: 'Activities' }];
+  const unitsIn = ch => d.units.filter(u => u.questionCount && (ch.id === null || u.chapterId === ch.id));
+  pane().innerHTML = `<div class="card"><button class="back" id="exBack">← All exams</button>
+    <h2 style="margin-top:6px">${e.id ? 'Edit exam' : 'New exam'}</h2>
+    <div class="exgrid">
+      <label>Title<input type="text" id="xTitle" value="${esc(e.title)}" placeholder="e.g. Unit 2 test: sensors"></label>
+      <label>Instructions for students<input type="text" id="xDesc" value="${esc(e.description)}" placeholder="Optional"></label>
+      <label>Time limit (minutes)<input type="number" id="xDur" min="5" max="300" value="${esc(e.duration)}"></label>
+      <label>Grade<select id="xGrade">${[10, 11, 12].map(g => `<option ${Number(e.grade) === g ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
+      <label>Seconds per question <small class="muted">(blank = automatic)</small><input type="number" id="xSec" min="10" value="${esc(e.secOverride || '')}" placeholder="Auto"></label>
+    </div>
+    <div class="row exchecks">
+      <label><input type="checkbox" id="xSQ" ${e.shuffleQ ? 'checked' : ''}> Shuffle question order</label>
+      <label><input type="checkbox" id="xSA" ${e.shuffleA ? 'checked' : ''}> Shuffle answer order</label>
+      <label><input type="checkbox" id="xShow" ${e.showAnswers ? 'checked' : ''}> Show answers after submitting</label>
+      <label><input type="checkbox" id="xOn" ${e.enabled ? 'checked' : ''}> Open to students</label></div>
+    <h3>Classes <small class="muted">(none ticked = every class)</small></h3>
+    <div class="row exchecks">${d.classes.map(c => `<label><input type="checkbox" class="xCls" value="${esc(c.code)}" ${e.classCodes.indexOf(c.code) >= 0 ? 'checked' : ''}> ${esc(c.name || c.code)}</label>`).join('') || '<span class="muted">No classes yet.</span>'}</div>
+    <h3>Activities</h3>
+    <div class="exunits">${chs.map(ch => { const us = unitsIn(ch); return us.length ? `<div class="exch"><label class="chh"><input type="checkbox" class="xCh"> <b>${esc(ch.title)}</b></label>
+      ${us.map(u => `<label><input type="checkbox" class="xU" value="${u.id}" ${e.unitIds.map(Number).indexOf(Number(u.id)) >= 0 ? 'checked' : ''}> ${esc(u.title)} <small class="muted">${u.questionCount} q</small></label>`).join('')}</div>` : ''; }).join('')}</div>
+    <div class="explan" id="xPlan"></div>
+    <div class="row"><button class="btn" id="xSave">${I('save')} Save exam</button>
+      ${e.id ? `<button class="btn sm ghost" id="xDel" style="margin-left:auto">Delete exam…</button>` : ''}</div></div>`;
+  const $ = id => document.getElementById(id);
+  const read = () => ({ id: e.id, title: $('xTitle').value, description: $('xDesc').value, duration: $('xDur').value, grade: $('xGrade').value,
+    secOverride: $('xSec').value, shuffleQ: $('xSQ').checked, shuffleA: $('xSA').checked, showAnswers: $('xShow').checked, enabled: $('xOn').checked,
+    unitIds: [...pane().querySelectorAll('.xU:checked')].map(x => Number(x.value)), classCodes: [...pane().querySelectorAll('.xCls:checked')].map(x => x.value) });
+  let t;
+  const preview = () => { clearTimeout(t); t = setTimeout(async () => {
+    const v = read(), box = $('xPlan'); if (!box) return;
+    if (!v.unitIds.length) { box.innerHTML = `${I('info')} Tick some activities to see how many questions the exam will have.`; return icons(); }
+    try { const p = await call('adminPreviewExam', v);
+      box.innerHTML = `${I('sparkles')} <span><b>${p.count} questions</b> chosen from a pool of ${p.pool}, at about ${p.pace.sec} seconds each (${esc(p.pace.source)}). Questions that past quiz results show best separate strong and weak understanding are picked first.</span>`; icons();
+    } catch (err) { box.textContent = ''; } }, 300); };
+  pane().querySelectorAll('.xCh').forEach(c => c.onchange = () => { c.closest('.exch').querySelectorAll('.xU').forEach(u => u.checked = c.checked); preview(); });
+  pane().querySelectorAll('input,select').forEach(x => x.addEventListener('input', preview));
+  pane().querySelectorAll('input[type=checkbox]').forEach(x => x.addEventListener('change', preview));
+  $('exBack').onclick = aExams;
+  $('xSave').onclick = async ev => { await act(ev.currentTarget, 'adminSaveExam', read()); toast('Exam saved'); aExams(); };
+  if ($('xDel')) $('xDel').onclick = async ev => {
+    if (!confirm(`Delete "${e.title}"? Its attempts and answers are moved to the Archive sheet.`)) return;
+    await act(ev.currentTarget, 'adminDeleteExam', e.id); aExams(); };
+  preview(); icons();
+}
+
+async function examResults(e) {
+  pane().innerHTML = '<p class="muted">Loading results…</p>';
+  let r;
+  try { r = await call('adminExamResults', e.id); } catch (err) { return fail(err); }
+  const sub = r.attempts.filter(a => a.submitted), pc = a => a.total ? Math.round(100 * a.correct / a.total) : 0;
+  const avg = sub.length ? Math.round(sub.reduce((s, a) => s + pc(a), 0) / sub.length) : null;
+  const mins = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+  const bands = [0, 0, 0, 0, 0]; sub.forEach(a => bands[Math.min(4, Math.floor(pc(a) / 20))]++);
+  const maxB = Math.max(1, ...bands);
+  const flag = it => it.p === null ? '' : it.p < .3 ? '<span class="pill bad">Very hard</span>' : it.p > .9 ? '<span class="pill ok">Very easy</span>'
+    : it.disc !== null && it.disc < .1 && sub.length >= 6 ? '<span class="pill todo">Check wording</span>' : '';
+  pane().innerHTML = `<button class="back" id="exBack">← All exams</button>
+    <h2 style="margin:8px 0 12px">${esc(e.title)}: results</h2>
+    <div class="stats"><div class="stat"><b>${sub.length}</b>Submitted</div><div class="stat"><b>${r.attempts.length - sub.length}</b>In progress</div>
+      <div class="stat"><b>${avg === null ? '—' : avg + '%'}</b>Class average</div>
+      <div class="stat"><b>${sub.length ? mins(sub.reduce((s, a) => s + a.elapsed, 0) / sub.length) : '—'}</b>Average time</div></div>
+    <div class="card"><h3 style="margin-top:0">Score spread</h3><div class="hist">${bands.map((n, i) => `<div><span style="height:${Math.round(100 * n / maxB)}%"></span><b>${n}</b><small>${i * 20}–${i === 4 ? 100 : i * 20 + 19}%</small></div>`).join('')}</div></div>
+    <div class="card"><h3 style="margin-top:0">Students</h3><div class="scroll"><table class="grid"><tr><th>Student</th><th>Score</th><th>Time</th><th></th></tr>
+      ${r.attempts.map(a => `<tr><td>${esc(a.name)}</td><td>${a.submitted ? `${a.correct} / ${a.total} (${pc(a)}%)` : '<i>in progress</i>'}</td><td>${a.submitted ? mins(a.elapsed) : ''}</td>
+        <td><button class="btn sm ghost exReset" data-s="${esc(a.studentId)}" data-n="${esc(a.name)}">Allow retake</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nobody has started yet.</td></tr>'}</table></div></div>
+    <div class="card"><h3 style="margin-top:0">Question analysis <small class="muted">hardest first</small></h3>
+      <p class="muted">"Correct" is the share who got it right. "Separation" compares the top and bottom 27% of scores: above 0.3 is a strong question, near 0 or negative means strong students missed it too, so check the wording or the key.</p>
+      ${r.items.map(it => `<div class="item"><div class="row" style="justify-content:space-between"><b>${esc(it.text)}</b>${flag(it)}</div>
+        <p class="muted" style="margin:2px 0 6px">${esc(it.unit)} · ${it.n} answers · correct ${it.p === null ? '—' : Math.round(100 * it.p) + '%'} · separation ${it.disc === null ? '—' : it.disc.toFixed(2)} · median ${it.secs ? Math.round(it.secs) + 's' : '—'}</p>
+        ${['A', 'B', 'C', 'D'].filter(k => it.options[k] !== '' && it.options[k] != null).map(k => { const n = it.picks[k] || 0, w = it.n ? Math.round(100 * n / it.n) : 0;
+          return `<div class="pick ${k === it.correctKey ? 'key' : ''}"><span class="k">${k}</span><span class="t">${esc(it.options[k])}</span><span class="pb"><span style="width:${w}%"></span></span><span class="n">${w}%</span></div>`; }).join('')}</div>`).join('')
+        || '<p class="muted">No answers yet.</p>'}</div>`;
+  document.getElementById('exBack').onclick = aExams;
+  pane().querySelectorAll('.exReset').forEach(b => b.onclick = async () => {
+    if (!confirm(`Let ${b.dataset.n} take this exam again? Their current attempt is moved to the Archive sheet.`)) return;
+    await act(b, 'adminResetExamAttempt', e.id, b.dataset.s); examResults(e); });
+  icons();
 }
 </script>

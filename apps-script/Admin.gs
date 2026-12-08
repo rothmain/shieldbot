@@ -68,7 +68,7 @@ const STUDENT_WORK_SHEETS = ['QuizResponses', 'QuizAttempts', 'CodeSubmissions',
 function adminGetData() {
   const me = requireTeacher_();
   const ss = course_();
-  ensureColumns_(ss, 'Classes', ['Name']);
+  ensureColumns_(ss, 'Classes', ['Name', 'Quiz questions']);
   ensureColumns_(ss, 'CodeSubmissions', CODE_REVIEW_COLUMNS);
   ensureColumns_(roster_(), 'Students', ['AI consent']);
   const outline = outline_();
@@ -127,7 +127,7 @@ function adminGetData() {
 
   const classes = readTable_(ss, 'Classes').map(c => ({
     code: c['Class code'], name: c['Name'] || '', course: c['Course code'], grade: c['Grade'],
-    year: c['School year'], semester: c['Semester'],
+    year: c['School year'], semester: c['Semester'], quizLength: c['Quiz questions'] || '',
   }));
   const feedback = readTable_(ss, 'UnitFeedback').map(f => ({
     studentId: f['Student ID'], name: (people[f['Student ID']] || {}).name || '', unitId: f['Unit ID'],
@@ -136,6 +136,7 @@ function adminGetData() {
 
   const out = {
     me: me, isAdmin: me.role === 'admin', passPercent: pass, units: units,
+    chapters: outline.chapters.map(c => ({ id: c.id, title: c.title })),
     countable: units.filter(u => u.questionCount || u.requiresCode).length, students: students, others: others,
     classes: classes, grid: grid, feedback: feedback, reviews: getReviewQueue(),
   };
@@ -269,7 +270,7 @@ function adminRemoveFromCourse(studentId) {
 function adminSaveClass(cls, originalCode) {
   requireTeacher_();
   const ss = course_();
-  ensureColumns_(ss, 'Classes', ['Name']);
+  ensureColumns_(ss, 'Classes', ['Name', 'Quiz questions']);
   const code = String(cls.code || '').trim();
   if (!code) throw new Error('Give the class a code, for example TEJ3M-P3-2627.');
   return withLock_(() => {
@@ -277,7 +278,8 @@ function adminSaveClass(cls, originalCode) {
     const clash = rows.find(c => c['Class code'] === code && c['Class code'] !== originalCode);
     if (clash) throw new Error('A class with that code already exists.');
     const data = { 'Class code': code, 'Name': cls.name || '', 'Course code': cls.course || '', 'Grade': cls.grade || '',
-                   'School year': cls.year || '', 'Semester': cls.semester || '' };
+                   'School year': cls.year || '', 'Semester': cls.semester || '',
+                   'Quiz questions': Number(cls.quizLength) > 0 ? Number(cls.quizLength) : '' };
     const cur = originalCode ? rows.find(c => c['Class code'] === originalCode) : null;
     if (cur) {
       updateRow_(ss, 'Classes', cur._row, data);
@@ -367,7 +369,8 @@ function adminDeleteTool(id) {
 
 // ---------- AI settings (admin) ----------
 const EDITABLE_SETTINGS = ['PASS_PERCENT', 'CODE_COOLDOWN_SECONDS', 'AI_PROVIDER', 'GEMINI_MODEL', 'VERTEX_PROJECT',
-                           'VERTEX_LOCATION', 'AI_DISCLOSURE', 'CREDIT', 'IMAGES_FOLDER_ID'];
+                           'VERTEX_LOCATION', 'AI_DISCLOSURE', 'CREDIT', 'IMAGES_FOLDER_ID',
+                           'COURSE_TITLE', 'COURSE_TAGLINE', 'LOGO_FILE_ID'];
 
 function adminSettings_() {
   const s = {};

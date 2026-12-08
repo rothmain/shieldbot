@@ -3,209 +3,511 @@
 <head>
 <base target="_top">
 <meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+<?!= include_('Logo'); ?>
 <style>
-  :root { --ink:#1b2430; --muted:#5b6673; --line:#dde3ea; --bg:#f6f8fa; --brand:#0f5c8c; --ok:#1d7a46; --warn:#b4541a; }
-  * { box-sizing: border-box; }
-  body { margin:0; font:16px/1.55 system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; color:var(--ink); background:var(--bg); }
-  header { background:var(--brand); color:#fff; padding:14px 20px; display:flex; align-items:center; gap:14px; }
-  header h1 { font-size:20px; margin:0; letter-spacing:.3px; }
-  header .who { margin-left:auto; font-size:13px; opacity:.85; }
-  .hbtn { background:#fff; color:var(--brand); border:none; border-radius:6px; padding:6px 12px; cursor:pointer; font-size:14px; }
-  .fbform textarea { min-height:70px; font:15px/1.4 system-ui, Arial, sans-serif; }
-  main { max-width:920px; margin:0 auto; padding:20px; }
-  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:16px; }
-  .chapter h2 { font-size:18px; margin:0 0 4px; }
-  .chapter p { margin:0 0 10px; color:var(--muted); font-size:14px; }
-  .unit { display:flex; align-items:center; gap:10px; padding:10px 8px; border-top:1px solid var(--line); cursor:pointer; }
-  .unit:hover { background:#f1f5f9; }
-  .unit.locked { color:#9aa4ae; cursor:not-allowed; }
-  .unit .badges { margin-left:auto; display:flex; gap:6px; font-size:12px; }
-  .pill { border-radius:99px; padding:2px 9px; border:1px solid var(--line); white-space:nowrap; }
-  .pill.ok { background:#e7f5ec; border-color:#bfe3cc; color:var(--ok); }
-  .pill.todo { background:#fff4ec; border-color:#f3d2bb; color:var(--warn); }
-  .tabs { display:flex; gap:6px; margin:6px 0 14px; }
-  .tabs button { border:1px solid var(--line); background:#fff; padding:8px 14px; border-radius:8px; cursor:pointer; font-size:15px; }
-  .tabs button.on { background:var(--brand); color:#fff; border-color:var(--brand); }
-  .back { background:none; border:none; color:var(--brand); cursor:pointer; font-size:15px; padding:0; margin-bottom:8px; }
-  .lesson img { max-width:100%; height:auto; border-radius:6px; }
-  .lesson pre, .feedback pre { background:#0f1720; color:#e6edf3; padding:12px 14px; border-radius:8px; overflow:auto; font-size:14px; }
-  .lesson code { font-family: ui-monospace, Consolas, monospace; }
-  .lesson table { border-collapse:collapse; } .lesson td, .lesson th { border:1px solid var(--line); padding:4px 8px; }
-  .q { padding:12px 0; border-top:1px solid var(--line); }
-  .q .text { font-weight:600; margin-bottom:6px; }
-  .q label { display:block; padding:4px 6px; border-radius:6px; cursor:pointer; }
-  .q label.right { background:#e7f5ec; } .q label.wrong { background:#fdecec; }
-  .q .exp { font-size:14px; color:var(--muted); margin-top:6px; }
-  textarea { width:100%; min-height:320px; font:14px/1.45 ui-monospace, Consolas, monospace; padding:12px; border:1px solid var(--line); border-radius:8px; tab-size:2; }
-  .btn { background:var(--brand); color:#fff; border:none; border-radius:8px; padding:10px 18px; font-size:15px; cursor:pointer; }
-  .btn[disabled] { opacity:.5; cursor:wait; }
-  .banner { padding:10px 14px; border-radius:8px; margin:10px 0; }
-  .banner.ok { background:#e7f5ec; color:var(--ok); } .banner.todo { background:#fff4ec; color:var(--warn); }
+  :root {
+    --bg:#f2f5f9; --ink:#141c27; --muted:#64707f; --line:#dde3eb; --card:#fff;
+    --brand:#2d6db5; --brand-d:#1f5694; --brand-l:#e8f0fa; --accent:#f39c1f; --accent-l:#fff3e2;
+    --ok:#1f9d55; --ok-l:#e6f6ec; --bad:#d63b3b; --bad-l:#fdecec; --warn:#c4710f; --wait:#2d6db5;
+    --radius:14px; --shadow:0 1px 2px rgba(20,28,39,.04), 0 4px 14px rgba(20,28,39,.05);
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.6 Inter, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; color:var(--ink);
+         background:var(--bg); background-image:radial-gradient(circle at 20px 20px, rgba(45,109,181,.07) 1px, transparent 1px);
+         background-size:40px 40px; -webkit-font-smoothing:antialiased; }
+  h1, h2, h3 { letter-spacing:-.02em; line-height:1.25; }
+  code, pre, textarea.code { font-family:'JetBrains Mono', ui-monospace, Consolas, monospace; }
+  i[data-lucide], svg.lucide { width:18px; height:18px; stroke-width:2; vertical-align:-3px; }
+
+  /* header */
+  header { position:sticky; top:0; z-index:20; background:rgba(255,255,255,.92); backdrop-filter:blur(8px);
+           border-bottom:1px solid var(--line); }
+  .hwrap { max-width:1120px; margin:0 auto; padding:10px 20px; display:flex; align-items:center; gap:16px; }
+  .brand { display:flex; align-items:center; gap:14px; cursor:pointer; text-decoration:none; color:inherit; }
+  .brand img { height:38px; }
+  .brand .t { font-weight:800; font-size:19px; letter-spacing:-.02em; }
+  .brand .t span { color:var(--accent); }
+  .hright { margin-left:auto; display:flex; align-items:center; gap:10px; font-size:14px; color:var(--muted); }
+  .hbtn { display:inline-flex; align-items:center; gap:7px; background:#fff; border:1px solid var(--line); color:var(--ink);
+          border-radius:10px; padding:7px 13px; font:600 14px Inter, sans-serif; cursor:pointer; }
+  .hbtn:hover { background:var(--brand-l); border-color:#c9daf0; }
+
+  main { max-width:1120px; margin:0 auto; padding:28px 20px 60px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:20px 22px; box-shadow:var(--shadow); margin-bottom:16px; }
   .muted { color:var(--muted); font-size:14px; }
-  .err { color:#b42318; }
-  .banner.wait { background:#eef4fb; color:var(--brand); }
-  .ai-box { border:1px solid var(--line); border-radius:8px; padding:4px 14px 10px; margin-top:12px; }
-  .ai-label { font-size:13px; color:var(--muted); margin:8px 0 0; }
-  .note { background:#f3f0ff; border-radius:8px; padding:10px 14px; margin:10px 0; }
-  .confirm { display:block; margin:10px 0 4px; font-size:15px; }
-  .tools a { display:block; padding:4px 0; }
+  .err { color:var(--bad); }
+
+  /* welcome + stats */
+  .welcome h1 { font-size:28px; margin:0 0 4px; }
+  .welcome p { margin:0 0 22px; color:var(--muted); }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin-bottom:18px; }
+  .stat { display:flex; align-items:center; gap:14px; background:#fff; border:1px solid var(--line); border-radius:var(--radius); padding:18px 20px; box-shadow:var(--shadow); }
+  .stat .ic { width:46px; height:46px; border-radius:12px; display:grid; place-items:center; flex:none; }
+  .stat .ic svg { width:23px; height:23px; }
+  .stat b { display:block; font-size:26px; font-weight:800; line-height:1.1; }
+  .stat small { color:var(--muted); font-size:14px; }
+  .ic.blue { background:var(--brand-l); color:var(--brand); } .ic.green { background:var(--ok-l); color:var(--ok); }
+  .ic.orange { background:var(--accent-l); color:var(--accent); } .ic.grey { background:#eef1f5; color:#98a2ad; }
+  .bar { height:8px; background:#e9edf2; border-radius:99px; overflow:hidden; }
+  .bar > span { display:block; height:100%; background:linear-gradient(90deg,var(--brand),#4a8fd8); border-radius:99px; transition:width .6s ease; }
+  .bar.ok > span { background:linear-gradient(90deg,var(--ok),#3cc178); }
+  .scorebox { flex:1; }
+  .scorebox .top { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:10px; }
+
+  /* continue hero */
+  .hero { display:flex; align-items:center; gap:18px; background:linear-gradient(120deg,#1f5694,#2d6db5 55%,#3f86d1); color:#fff;
+          border-radius:var(--radius); padding:22px 24px; margin-bottom:18px; box-shadow:0 8px 24px rgba(45,109,181,.25); }
+  .hero .ic { width:52px; height:52px; border-radius:14px; background:rgba(255,255,255,.16); display:grid; place-items:center; flex:none; }
+  .hero .ic svg { width:26px; height:26px; }
+  .hero h2 { margin:0; font-size:20px; } .hero p { margin:2px 0 0; opacity:.85; }
+  .hero .go { margin-left:auto; background:#fff; color:var(--brand-d); border:none; border-radius:10px; padding:11px 18px; font:700 15px Inter; cursor:pointer; display:inline-flex; gap:8px; align-items:center; }
+  .hero .go:hover { transform:translateY(-1px); }
+
+  /* badges */
+  .badges { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-bottom:22px; }
+  .badge { background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px; text-align:center; }
+  .badge .ic { width:42px; height:42px; margin:0 auto 6px; border-radius:50%; display:grid; place-items:center; }
+  .badge b { display:block; font-size:13px; } .badge small { color:var(--muted); font-size:12px; line-height:1.3; display:block; }
+  .badge.off { opacity:.55; } .badge.off .ic { background:#eef1f5; color:#a5aeb8; }
+  .badge.on .ic { background:linear-gradient(135deg,#ffd27a,var(--accent)); color:#fff; box-shadow:0 3px 10px rgba(243,156,31,.35); }
+
+  /* tabs */
+  .tabs { display:inline-flex; gap:4px; background:#e9edf3; padding:4px; border-radius:12px; margin-bottom:16px; flex-wrap:wrap; }
+  .tabs button { border:none; background:transparent; padding:8px 14px; border-radius:9px; cursor:pointer; font:600 14px Inter; color:var(--muted); display:inline-flex; align-items:center; gap:7px; }
+  .tabs button.on { background:#fff; color:var(--ink); box-shadow:var(--shadow); }
+  .tabs .count { background:var(--brand-l); color:var(--brand); border-radius:99px; padding:0 7px; font-size:12px; }
+
+  /* chapters & activities */
+  .chap { display:flex; align-items:center; gap:16px; cursor:pointer; transition:all .15s; }
+  .chap:hover { border-color:#b9cfea; box-shadow:0 6px 18px rgba(45,109,181,.12); transform:translateY(-1px); }
+  .chap.locked { cursor:not-allowed; opacity:.6; } .chap.locked:hover { transform:none; box-shadow:var(--shadow); border-color:var(--line); }
+  .num { width:44px; height:44px; border-radius:12px; display:grid; place-items:center; font-weight:800; font-size:17px; flex:none; background:var(--brand-l); color:var(--brand); }
+  .num.done { background:var(--ok); color:#fff; }
+  .chap h3 { margin:0; font-size:17px; } .chap p { margin:3px 0 8px; color:var(--muted); font-size:14px; }
+  .chap .grow { flex:1; min-width:0; }
+  .chap .prog { display:flex; align-items:center; gap:10px; font-size:13px; color:var(--muted); }
+  .chap .prog .bar { flex:1; max-width:260px; }
+  .chev { color:#9aa5b1; flex:none; }
+  .act { display:flex; align-items:center; gap:14px; padding:14px 16px; border:1px solid var(--line); border-radius:12px; background:#fff; margin-bottom:10px; cursor:pointer; transition:all .15s; }
+  .act:hover { border-color:#b9cfea; box-shadow:0 4px 12px rgba(45,109,181,.1); }
+  .act.locked { cursor:not-allowed; opacity:.55; } .act.locked:hover { box-shadow:none; border-color:var(--line); }
+  .act .st { width:36px; height:36px; border-radius:50%; display:grid; place-items:center; flex:none; }
+  .st.done { background:var(--ok-l); color:var(--ok); } .st.go { background:var(--brand-l); color:var(--brand); } .st.lock { background:#eef1f5; color:#a0a9b3; }
+  .act .t { font-weight:600; } .act .grow { flex:1; }
+  .pills { display:flex; gap:6px; flex-wrap:wrap; }
+  .pill { display:inline-flex; align-items:center; gap:5px; border-radius:99px; padding:3px 10px; font-size:12px; font-weight:600; border:1px solid var(--line); background:#fff; color:var(--muted); white-space:nowrap; }
+  .pill svg { width:13px; height:13px; }
+  .pill.ok { background:var(--ok-l); border-color:#bfe6cd; color:var(--ok); }
+  .pill.todo { background:var(--accent-l); border-color:#f6d6a8; color:var(--warn); }
+  .pill.wait { background:var(--brand-l); border-color:#c9daf0; color:var(--brand); }
+
+  .back { background:none; border:none; color:var(--brand); cursor:pointer; font:600 15px Inter; padding:0; margin-bottom:12px; }
+  .crumbs { display:flex; align-items:center; gap:6px; font-size:14px; color:var(--muted); margin-bottom:12px; flex-wrap:wrap; }
+  .crumbs a { color:var(--brand); cursor:pointer; text-decoration:none; font-weight:500; }
+  .crumbs a:hover { text-decoration:underline; }
+  .ptitle { display:flex; align-items:flex-start; gap:14px; margin-bottom:16px; }
+  .ptitle h1 { margin:0; font-size:26px; flex:1; }
+
+  /* lesson */
+  .lesson { font-size:16px; line-height:1.7; }
+  .lesson h1, .lesson h2, .lesson h3 { margin:1.4em 0 .5em; } .lesson h1 { font-size:24px; } .lesson h2 { font-size:21px; } .lesson h3 { font-size:18px; }
+  .lesson img { max-width:100%; height:auto; border-radius:10px; border:1px solid var(--line); background:#fff; padding:6px; margin:6px 0; }
+  .lesson table { border-collapse:collapse; margin:10px 0; font-size:14px; } .lesson th, .lesson td { border:1px solid var(--line); padding:6px 10px; }
+  .lesson th { background:#f4f7fb; }
+  .lesson blockquote { margin:12px 0; padding:10px 16px; border-left:4px solid var(--accent); background:var(--accent-l); border-radius:0 10px 10px 0; }
+  .lesson :not(pre) > code { background:#eef2f7; padding:1px 6px; border-radius:6px; font-size:.9em; color:#9b2c6b; }
+  .lesson .hl { background:#fff6d6; box-shadow:0 0 0 6px #fff6d6; border-radius:6px; transition:background 1.5s; }
+  .codewrap { position:relative; margin:12px 0; }
+  .codewrap pre { background:#f7f9fc; border:1px solid var(--line); border-left:4px solid var(--brand); padding:14px 16px; border-radius:10px; overflow:auto; font-size:13.5px; line-height:1.55; margin:0; }
+  .codewrap .copy { position:absolute; top:8px; right:8px; background:#fff; border:1px solid var(--line); border-radius:8px; padding:4px 9px; font:600 12px Inter; cursor:pointer; color:var(--muted); display:inline-flex; gap:5px; align-items:center; }
+  .codewrap .copy:hover { color:var(--brand); }
+  .k-kw { color:#d73a49; font-weight:600; } .k-ty { color:#6f42c1; font-weight:600; } .k-fn { color:#005cc5; } .k-st { color:#22863a; }
+  .k-cm { color:#6a737d; font-style:italic; } .k-nu { color:#e36209; } .k-pp { color:#b31d28; font-weight:600; } .k-bi { color:#0086b3; font-weight:600; }
+
+  /* quiz */
+  .qhead { display:flex; align-items:center; gap:14px; margin-bottom:16px; flex-wrap:wrap; }
+  .qhead .bar { flex:1; min-width:160px; }
+  .q { border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin-bottom:12px; background:#fff; transition:border-color .2s; }
+  .q.right { border-color:#9fdcb7; } .q.wrong { border-color:#f2b4b4; }
+  .q .text { font-weight:600; margin-bottom:12px; display:flex; gap:10px; }
+  .q .qn { color:var(--muted); font-weight:700; }
+  .opt { display:flex; align-items:center; gap:12px; width:100%; text-align:left; background:#fff; border:1.5px solid var(--line); border-radius:10px; padding:10px 12px; margin-bottom:8px; font:500 15px Inter; color:var(--ink); cursor:pointer; transition:all .12s; }
+  .opt:hover:not([disabled]) { border-color:var(--brand); background:var(--brand-l); }
+  .opt[disabled] { cursor:default; }
+  .opt .L { width:28px; height:28px; border-radius:8px; display:grid; place-items:center; font-weight:700; font-size:13px; border:1.5px solid var(--line); color:var(--muted); flex:none; }
+  .opt.correct { border-color:var(--ok); background:var(--ok-l); } .opt.correct .L { background:var(--ok); border-color:var(--ok); color:#fff; }
+  .opt.chosen-wrong { border-color:var(--bad); background:var(--bad-l); } .opt.chosen-wrong .L { background:var(--bad); border-color:var(--bad); color:#fff; }
+  .opt.busy { opacity:.6; }
+  .exp { margin-top:8px; padding:10px 14px; border-radius:10px; background:#f6f8fb; font-size:14px; display:flex; gap:10px; align-items:flex-start; }
+  .exp .lk { margin-left:auto; white-space:nowrap; color:var(--brand); font-weight:600; cursor:pointer; display:inline-flex; gap:5px; align-items:center; }
+  .result { text-align:center; padding:28px 20px; }
+  .ring { width:120px; height:120px; margin:0 auto 12px; position:relative; }
+  .ring svg { width:120px; height:120px; transform:rotate(-90deg); }
+  .ring b { position:absolute; inset:0; display:grid; place-items:center; font-size:28px; font-weight:800; }
+  .result h2 { margin:6px 0; } .result p { color:var(--muted); margin:0 0 16px; }
+
+  /* code */
+  .status { display:flex; align-items:center; gap:14px; padding:14px 16px; border-radius:12px; margin-bottom:14px; }
+  .status .ic { width:42px; height:42px; border-radius:50%; display:grid; place-items:center; flex:none; background:#fff; }
+  .status.ok { background:var(--ok-l); color:#176b3d; } .status.todo { background:var(--accent-l); color:#8a4e08; } .status.wait { background:var(--brand-l); color:var(--brand-d); }
+  .status b { display:block; } .status small { opacity:.85; }
+  textarea.code { width:100%; min-height:340px; background:#0f1720; color:#e6edf3; border:none; border-radius:12px; padding:16px; font-size:14px; line-height:1.5; tab-size:2; resize:vertical; }
+  .confirm { display:flex; gap:10px; align-items:center; margin:12px 0; font-weight:500; cursor:pointer; }
+  .confirm input { width:18px; height:18px; }
+  .ai-box { border:1px solid #d5e2f3; background:linear-gradient(180deg,#f7faff,#fff); border-radius:12px; padding:4px 18px 12px; margin-top:16px; }
+  .ai-label { font-size:13px; color:var(--brand); font-weight:600; margin:12px 0 0; display:flex; gap:6px; align-items:center; }
+  .note { background:#f3f0ff; border:1px solid #ddd5ff; border-radius:12px; padding:12px 16px; margin:12px 0; }
+  details.hist { border:1px solid var(--line); border-radius:10px; padding:8px 14px; margin-bottom:8px; background:#fff; }
+  details.hist summary { cursor:pointer; font-weight:600; font-size:14px; }
+  details.hist pre { background:#0f1720; color:#e6edf3; padding:10px 12px; border-radius:8px; overflow:auto; font-size:12.5px; }
+
+  .btn { display:inline-flex; align-items:center; gap:8px; background:var(--brand); color:#fff; border:none; border-radius:10px; padding:10px 18px; font:600 15px Inter; cursor:pointer; transition:background .15s; }
+  .btn:hover { background:var(--brand-d); } .btn[disabled] { opacity:.55; cursor:wait; }
+  .btn.ghost { background:#fff; color:var(--brand); border:1px solid #c9daf0; } .btn.ghost:hover { background:var(--brand-l); }
+  .navrow { display:flex; justify-content:space-between; gap:10px; margin-top:18px; flex-wrap:wrap; }
+  .spin { width:18px; height:18px; border:2.5px solid rgba(255,255,255,.4); border-top-color:#fff; border-radius:50%; animation:sp .8s linear infinite; display:inline-block; }
+  .spin.dark { border-color:#c9daf0; border-top-color:var(--brand); }
+  @keyframes sp { to { transform:rotate(360deg); } }
+  .loading { display:flex; gap:12px; align-items:center; color:var(--muted); padding:40px 0; justify-content:center; }
+  .toast { position:fixed; bottom:24px; left:50%; transform:translateX(-50%) translateY(20px); background:#141c27; color:#fff; padding:12px 18px; border-radius:12px; font-weight:600; opacity:0; transition:all .25s; z-index:50; display:flex; gap:10px; align-items:center; box-shadow:0 10px 30px rgba(0,0,0,.2); }
+  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  .toast.bad { background:var(--bad); }
+  .tool { display:flex; gap:14px; align-items:center; text-decoration:none; color:inherit; }
+  .tool:hover h3 { color:var(--brand); }
+  .tool h3 { margin:0; font-size:16px; } .tool p { margin:2px 0 0; }
+  footer { max-width:1120px; margin:0 auto; padding:0 20px 30px; color:var(--muted); font-size:13px; text-align:center; }
+  .fbform textarea { width:100%; min-height:70px; border:1px solid var(--line); border-radius:10px; padding:10px; font:15px/1.4 Inter, sans-serif; }
+  @media (max-width:640px) { .brand .t { display:none; } .hero { flex-wrap:wrap; } .hero .go { margin-left:0; } }
 </style>
 </head>
 <body>
-<header><h1>Rothduino</h1><span class="who" id="who"></span><button id="adminBtn" class="hbtn" style="display:none">Teacher tools</button></header>
-<main id="app"><p class="muted">Loading…</p></main>
+<header><div class="hwrap">
+  <a class="brand" id="home"><img id="logo" alt="Rothmain"><span class="t" id="ctitle"></span></a>
+  <div class="hright"><button id="adminBtn" class="hbtn" style="display:none"><i data-lucide="settings"></i> Teacher tools</button><span id="who"></span></div>
+</div></header>
+<main id="app"><div class="loading"><span class="spin dark"></span> Loading your course…</div></main>
+<footer id="foot"></footer>
+<div class="toast" id="toast"></div>
 
 <script>
 const app = document.getElementById('app');
-let dash = null, unit = null, tab = 'lesson', quizStart = {}, quizResult = null;
+let dash = null, unit = null, tab = 'learn', view = { name: 'home' }, homeTab = 'lessons';
 
-const md = s => DOMPurify.sanitize(marked.parse(s || ''));
+// ---------- helpers ----------
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const md = s => DOMPurify.sanitize(marked.parse(s || ''));
+const icons = () => { try { lucide.createIcons(); } catch (e) {} };
+const I = (name, cls) => `<i data-lucide="${name}"${cls ? ` class="${cls}"` : ''}></i>`;
 function call(fn, ...args) {
   return new Promise((res, rej) => google.script.run.withSuccessHandler(res).withFailureHandler(e => rej(e))[fn](...args));
 }
-function fail(e) { app.insertAdjacentHTML('afterbegin', `<div class="card err">${esc(e.message || e)}</div>`); }
+function toast(msg, bad) {
+  const t = document.getElementById('toast');
+  t.className = 'toast show' + (bad ? ' bad' : ''); t.innerHTML = (bad ? I('alert-circle') : I('sparkles')) + esc(msg); icons();
+  clearTimeout(t._t); t._t = setTimeout(() => t.className = 'toast', 3200);
+}
+function fail(e) { toast(e && e.message ? e.message : String(e), true); }
+function celebrate() { try { confetti({ particleCount: 140, spread: 75, origin: { y: .7 }, colors: ['#2d6db5', '#f39c1f', '#1f9d55', '#ffd27a'] }); } catch (e) {} }
+function loading(msg) { app.innerHTML = `<div class="loading"><span class="spin dark"></span> ${esc(msg || 'Loading…')}</div>`; }
+function ring(pct, color) {
+  const r = 52, c = 2 * Math.PI * r, off = c * (1 - (pct || 0) / 100);
+  return `<div class="ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="${r}" fill="none" stroke="#e9edf2" stroke-width="10"/>
+    <circle cx="60" cy="60" r="${r}" fill="none" stroke="${color}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${off}" style="transition:stroke-dashoffset 1s ease"/></svg><b>${pct}%</b></div>`;
+}
 
-// ---------- dashboard ----------
-async function loadDashboard() {
-  unit = null;
-  app.innerHTML = '<p class="muted">Loading…</p>';
-  try { dash = await call('getDashboard'); } catch (e) { app.innerHTML = ''; return fail(e); }
-  document.getElementById('who').textContent = dash.role === 'student' ? '' : 'Teacher view — everything unlocked';
+// Arduino syntax highlighting for code blocks
+const KW = /\b(if|else|for|while|do|switch|case|break|continue|return|default|const|static|volatile|unsigned|signed|true|false|new|delete|sizeof|struct|class|public|private)\b/;
+const TY = /\b(void|int|long|float|double|char|byte|bool|boolean|word|short|String|uint8_t|uint16_t|uint32_t|int8_t|int16_t|int32_t|size_t|Servo)\b/;
+const BI = /\b(HIGH|LOW|INPUT|OUTPUT|INPUT_PULLUP|LED_BUILTIN|A0|A1|A2|A3|A4|A5|PI|Serial)\b/;
+function highlight(code) {
+  const re = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(^\s*#\w+[^\n]*)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_]\w*)(?=\s*\()|([A-Za-z_]\w*)/gm;
+  let out = '', last = 0, m;
+  while ((m = re.exec(code))) {
+    out += esc(code.slice(last, m.index)); last = re.lastIndex;
+    const t = esc(m[0]);
+    if (m[1]) out += `<span class="k-cm">${t}</span>`;
+    else if (m[2]) out += `<span class="k-st">${t}</span>`;
+    else if (m[3]) out += `<span class="k-pp">${t}</span>`;
+    else if (m[4]) out += `<span class="k-nu">${t}</span>`;
+    else if (m[5]) out += KW.test(m[5]) ? `<span class="k-kw">${t}</span>` : TY.test(m[5]) ? `<span class="k-ty">${t}</span>` : `<span class="k-fn">${t}</span>`;
+    else out += KW.test(m[6]) ? `<span class="k-kw">${t}</span>` : TY.test(m[6]) ? `<span class="k-ty">${t}</span>` : BI.test(m[6]) ? `<span class="k-bi">${t}</span>` : t;
+  }
+  return out + esc(code.slice(last));
+}
+function decorateCode(root) {
+  root.querySelectorAll('pre > code').forEach(c => {
+    const pre = c.parentElement, raw = c.textContent;
+    c.innerHTML = highlight(raw);
+    const w = document.createElement('div'); w.className = 'codewrap';
+    pre.replaceWith(w); w.appendChild(pre);
+    const b = document.createElement('button'); b.className = 'copy'; b.innerHTML = I('copy') + 'Copy';
+    b.onclick = () => { navigator.clipboard.writeText(raw).then(() => { b.innerHTML = I('check') + 'Copied'; icons(); setTimeout(() => { b.innerHTML = I('copy') + 'Copy'; icons(); }, 1500); }); };
+    w.appendChild(b);
+  });
+}
+
+// ---------- shell ----------
+function brand() {
+  document.getElementById('logo').src = (dash.brand && dash.brand.logo) || DEFAULT_LOGO;
+  const t = (dash.brand && dash.brand.title) || 'Arduino Training', sp = t.indexOf(' ');
+  document.getElementById('ctitle').innerHTML = sp > 0 ? `<span>${esc(t.slice(0, sp))}</span>${esc(t.slice(sp))}` : esc(t);
+  document.title = t;
+  document.getElementById('who').textContent = dash.name || '';
   const ab = document.getElementById('adminBtn');
   if (dash.role !== 'student') { ab.style.display = ''; ab.onclick = () => showAdmin(); }
-  app.innerHTML = dash.chapters.map(ch => `
-    <div class="card chapter"><h2>${esc(ch.title)}</h2><p>${esc(ch.description)}</p>
-      ${ch.units.map(u => `
-        <div class="unit ${u.unlocked ? '' : 'locked'}" data-id="${u.id}">
-          <span>${u.unlocked ? '' : '🔒 '}${esc(u.title)}</span>
-          <span class="badges">
-            ${u.questionCount ? `<span class="pill ${u.quizDone ? 'ok' : 'todo'}">Quiz ${u.score === null ? '—' : u.score + '%'}</span>` : ''}
-            ${u.requiresCode ? `<span class="pill ${u.codeDone ? 'ok' : 'todo'}">Code ${u.codeDone ? '✓' : '—'}</span>` : ''}
-          </span>
-        </div>`).join('')}
-    </div>`).join('') +
-    (dash.tools.length ? `<div class="card tools"><h2>Online tools</h2>${dash.tools.map(t =>
-      `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.title)}</a><span class="muted">${esc(t.description)}</span>`).join('')}</div>` : '') +
-    (dash.disclosure ? `<p class="muted">${esc(dash.disclosure)}</p>` : '') +
-    (dash.credit ? `<p class="muted credit">${esc(dash.credit)}</p>` : '');
-  app.querySelectorAll('.unit:not(.locked)').forEach(el => el.onclick = () => openUnit(Number(el.dataset.id)));
+  document.getElementById('home').onclick = () => go({ name: 'home' });
+  document.getElementById('foot').innerHTML = [dash.disclosure, dash.credit].filter(Boolean).map(esc).join('<br>');
+}
+function go(v) {
+  view = v;
+  if (v.name === 'home') return loadDashboard();
+  if (v.name === 'chapter') return renderChapter(v.id);
+  if (v.name === 'unit') return openUnit(v.id, v.tab);
+  if (v.name === 'exam' && typeof openExam === 'function') return openExam(v.id);
+}
+
+// ---------- dashboard ----------
+async function loadDashboard(silent) {
+  if (!silent) loading('Loading your course…');
+  try { dash = await call('getDashboard'); } catch (e) { app.innerHTML = ''; return fail(e); }
+  brand();
+  if (view.name === 'home') renderHome();
+}
+
+function renderHome() {
+  const s = dash.stats, staff = dash.role !== 'student';
+  const pct = s.total ? Math.round(100 * s.done / s.total) : 0;
+  const greet = dash.firstName ? `Welcome back, ${esc(dash.firstName)}!` : 'Welcome back!';
+  const tabs = [['lessons', 'book-open', 'Lessons'], ['tools', 'wrench', 'Online Tools']];
+  if (dash.exams && dash.exams.length) tabs.push(['exams', 'file-check', 'Exams', dash.exams.filter(e => !e.done).length]);
+  app.innerHTML = `
+    <div class="welcome"><h1>${greet} 👋</h1><p>${esc(dash.brand.tagline || '')}${staff ? ' <span class="pill wait">Teacher view: everything is unlocked</span>' : ''}</p></div>
+    <div class="stats">
+      <div class="stat"><div class="ic blue">${I('target')}</div><div><b>${s.attempted}</b><small>Questions attempted</small></div></div>
+      <div class="stat"><div class="ic green">${I('trophy')}</div><div><b>${s.correct}</b><small>Correct answers</small></div></div>
+      <div class="stat"><div class="scorebox"><div class="top"><small>Score</small><b>${s.score === null ? '—' : s.score + '%'}</b></div><div class="bar"><span style="width:${s.score || 0}%"></span></div></div></div>
+      <div class="stat"><div class="scorebox"><div class="top"><small>Activities complete</small><b>${s.done}<span class="muted" style="font-size:15px;font-weight:600"> / ${s.total}</span></b></div><div class="bar ok"><span style="width:${pct}%"></span></div></div></div>
+    </div>
+    ${dash.next ? `<div class="hero"><div class="ic">${I(s.done ? 'play' : 'rocket')}</div><div><p>${s.done ? 'Pick up where you left off' : 'Ready to start?'}</p><h2>${esc(dash.next.title)}</h2></div>
+      <button class="go" id="cont">${s.done ? 'Continue' : 'Start'} ${I('arrow-right')}</button></div>`
+      : s.total && s.done === s.total ? `<div class="hero"><div class="ic">${I('trophy')}</div><div><p>Amazing work</p><h2>You've completed every activity!</h2></div></div>` : ''}
+    <div class="badges">${dash.badges.map(b => `<div class="badge ${b.earned ? 'on' : 'off'}" title="${esc(b.text)}"><div class="ic">${I(b.icon)}</div><b>${esc(b.title)}</b><small>${esc(b.text)}</small></div>`).join('')}</div>
+    <div class="tabs">${tabs.map(([k, ic, l, n]) => `<button data-h="${k}" class="${homeTab === k ? 'on' : ''}">${I(ic)} ${l}${n ? ` <span class="count">${n}</span>` : ''}</button>`).join('')}</div>
+    <div id="hpane"></div>`;
+  const c = document.getElementById('cont'); if (c) c.onclick = () => go({ name: 'unit', id: dash.next.id });
+  app.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { homeTab = b.dataset.h; renderHome(); });
+  const hp = document.getElementById('hpane');
+  if (homeTab === 'tools') {
+    hp.innerHTML = dash.tools.map(t => `<a class="card tool" href="${esc(t.url)}" target="_blank" rel="noopener"><div class="ic blue" style="width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--brand-l);color:var(--brand)">${I('external-link')}</div><div><h3>${esc(t.title)}</h3><p class="muted">${esc(t.description)}</p></div></a>`).join('') || '<p class="muted">No tools yet.</p>';
+  } else if (homeTab === 'exams' && typeof renderExamList === 'function') {
+    renderExamList(hp);
+  } else {
+    hp.innerHTML = dash.chapters.map((ch, i) => {
+      const p = ch.total ? Math.round(100 * ch.done / ch.total) : 0, complete = ch.total && ch.done === ch.total;
+      return `<div class="card chap ${ch.unlocked ? '' : 'locked'}" data-c="${ch.id}">
+        <div class="num ${complete ? 'done' : ''}">${complete ? I('check') : i + 1}</div>
+        <div class="grow"><h3>Chapter ${i + 1}: ${esc(ch.title)}</h3><p>${esc(ch.description || '')}</p>
+          <div class="prog"><div class="bar ${complete ? 'ok' : ''}"><span style="width:${p}%"></span></div>${ch.done} / ${ch.total} complete</div></div>
+        <span class="chev">${I(ch.unlocked ? 'chevron-right' : 'lock')}</span></div>`; }).join('');
+    hp.querySelectorAll('.chap:not(.locked)').forEach(el => el.onclick = () => go({ name: 'chapter', id: Number(el.dataset.c) }));
+  }
+  icons();
+}
+
+// ---------- chapter ----------
+function renderChapter(id) {
+  if (!dash) return loadDashboard();
+  const idx = dash.chapters.findIndex(c => c.id === id), ch = dash.chapters[idx];
+  app.innerHTML = `<div class="crumbs"><a id="cHome">Course</a>${I('chevron-right')}<span>Chapter ${idx + 1}</span></div>
+    <div class="ptitle"><h1>${esc(ch.title)}</h1><span class="pill ${ch.done === ch.total && ch.total ? 'ok' : 'wait'}">${ch.done} / ${ch.total} complete</span></div>
+    ${ch.description ? `<p class="muted" style="margin-top:-6px;margin-bottom:18px">${esc(ch.description)}</p>` : ''}
+    ${ch.units.map(u => {
+      const st = !u.unlocked ? ['lock', 'lock'] : u.complete ? ['done', 'check'] : ['go', 'play'];
+      return `<div class="act ${u.unlocked ? '' : 'locked'}" data-u="${u.id}"><div class="st ${st[0]}">${I(st[1])}</div>
+        <div class="grow"><div class="t">${esc(u.title)}</div></div>
+        <div class="pills">${u.questionCount ? `<span class="pill ${u.quizDone && u.score != null ? 'ok' : 'todo'}">${I('help-circle')} Quiz ${u.score == null ? '—' : u.score + '%'}</span>` : ''}
+          ${u.requiresCode ? `<span class="pill ${u.codeDone ? 'ok' : u.codeState === 'pending' ? 'wait' : 'todo'}">${I('code-2')} Code ${u.codeDone ? '✓' : u.codeState === 'pending' ? 'waiting' : '—'}</span>` : ''}
+          ${u.bypassed ? `<span class="pill wait">${I('unlock')} Unlocked</span>` : ''}</div>
+        <span class="chev">${I(u.unlocked ? 'chevron-right' : 'lock')}</span></div>`; }).join('')}`;
+  document.getElementById('cHome').onclick = () => go({ name: 'home' });
+  app.querySelectorAll('.act:not(.locked)').forEach(el => el.onclick = () => go({ name: 'unit', id: Number(el.dataset.u) }));
+  icons(); window.scrollTo(0, 0);
 }
 
 // ---------- unit ----------
-async function openUnit(id, keepTab) {
-  app.innerHTML = '<p class="muted">Loading activity…</p>';
-  try { unit = await call('getUnit', id); } catch (e) { app.innerHTML = ''; fail(e); return loadDashboard(); }
-  if (!keepTab) tab = 'lesson';
-  quizResult = null;
-  renderUnit();
-  window.scrollTo(0, 0);
+async function openUnit(id, t) {
+  loading('Loading activity…');
+  try { unit = await call('getUnit', id); } catch (e) { fail(e); return go({ name: 'home' }); }
+  tab = t || 'learn'; quizMode = null;
+  renderUnit(); window.scrollTo(0, 0);
+}
+/** Re-fetch the activity after a quiz or code result, keeping the current tab, so "Next" unlocks. */
+async function reloadUnit() {
+  try { const keep = quizMode; unit = await call('getUnit', unit.id); quizMode = keep; renderUnit(); } catch (e) {}
+  refreshState();
 }
 
 function renderUnit() {
-  const tabs = [['lesson', 'Lesson']];
-  if (unit.questions.length) tabs.push(['quiz', 'Quiz']);
-  if (unit.requiresCode) tabs.push(['code', 'Code check']);
-  app.innerHTML = `
-    <button class="back" id="back">← All activities</button>
-    <div class="card"><h2 style="margin:0">${esc(unit.title)}</h2>
-      <div class="tabs">${tabs.map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-      <div id="pane"></div></div>`;
-  document.getElementById('back').onclick = loadDashboard;
-  app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; renderUnit(); });
-  ({ lesson: renderLesson, quiz: renderQuiz, code: renderCode })[tab]();
+  const u = unit, q = u.quiz, chIdx = dash ? dash.chapters.findIndex(c => c.id === u.chapter.id) : -1;
+  const tabs = [['learn', 'book-open', 'Learn']];
+  if (u.questions.length) tabs.push(['quiz', 'help-circle', 'Quiz', u.state.quizDone ? '✓' : '']);
+  if (u.requiresCode) tabs.push(['code', 'code-2', 'Code check', u.state.codeDone ? '✓' : '']);
+  app.innerHTML = `<div class="crumbs"><a id="uHome">Course</a>${I('chevron-right')}<a id="uCh">${chIdx >= 0 ? 'Chapter ' + (chIdx + 1) + ': ' : ''}${esc(u.chapter.title)}</a>${I('chevron-right')}<span>${esc(u.title)}</span></div>
+    <div class="ptitle"><h1>${esc(u.title)}</h1>${u.state.complete ? `<span class="pill ok">${I('check-circle-2')} Complete</span>` : ''}</div>
+    <div class="tabs">${tabs.map(([k, ic, l, n]) => `<button data-t="${k}" class="${tab === k ? 'on' : ''}">${I(ic)} ${l}${n ? ` <span class="count" style="background:var(--ok-l);color:var(--ok)">${n}</span>` : ''}</button>`).join('')}</div>
+    <div id="pane"></div>
+    <div class="navrow">${u.prev ? `<button class="btn ghost" id="pv">${I('arrow-left')} ${esc(u.prev.title)}</button>` : '<span></span>'}
+      ${u.next ? `<button class="btn ${u.next.unlocked ? '' : 'ghost'}" id="nx" ${u.next.unlocked ? '' : 'disabled title="Finish this activity to unlock the next one"'}>${u.next.unlocked ? '' : I('lock')} ${esc(u.next.title)} ${I('arrow-right')}</button>` : ''}</div>`;
+  document.getElementById('uHome').onclick = () => go({ name: 'home' });
+  document.getElementById('uCh').onclick = () => dash ? go({ name: 'chapter', id: u.chapter.id }) : go({ name: 'home' });
+  const pv = document.getElementById('pv'); if (pv) pv.onclick = () => go({ name: 'unit', id: u.prev.id });
+  const nx = document.getElementById('nx'); if (nx && u.next.unlocked) nx.onclick = () => go({ name: 'unit', id: u.next.id });
+  app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tab = b.dataset.t; renderUnit(); });
+  ({ learn: renderLesson, quiz: renderQuiz, code: renderCode })[tab]();
+  icons();
 }
 
-function renderLesson() {
-  document.getElementById('pane').innerHTML = `<div class="lesson">${md(unit.content)}</div>
-    <div class="fbform" style="margin-top:24px;border-top:1px solid var(--line);padding-top:12px">
-      <p class="muted">Was anything confusing, wrong or especially helpful in this activity? Tell your teacher.</p>
-      <textarea id="ufb" style="min-height:70px"></textarea>
-      <p><button class="btn" id="ufbSend">Send feedback</button> <span id="ufbMsg" class="muted"></span></p>
-    </div>`;
-  document.getElementById('ufbSend').onclick = async () => {
-    const t = document.getElementById('ufb'), m = document.getElementById('ufbMsg');
-    try { await call('submitUnitFeedback', unit.id, t.value); t.value = ''; m.textContent = 'Thanks! Sent to your teacher.'; }
-    catch (e) { m.textContent = e.message || e; }
+function renderLesson(highlightText) {
+  const pane = document.getElementById('pane');
+  pane.innerHTML = `<div class="card lesson" id="lessonBody">${md(unit.content)}</div>
+    <div class="card fbform"><h3 style="margin:0 0 4px;font-size:16px">${I('message-square')} Tell your teacher</h3>
+      <p class="muted" style="margin:0 0 8px">Was anything confusing, wrong or especially helpful in this activity?</p>
+      <textarea id="ufb"></textarea><p style="margin:8px 0 0"><button class="btn ghost" id="ufbSend">${I('send')} Send feedback</button></p></div>`;
+  decorateCode(document.getElementById('lessonBody'));
+  document.getElementById('ufbSend').onclick = async e => {
+    const t = document.getElementById('ufb'); e.target.disabled = true;
+    try { await call('submitUnitFeedback', unit.id, t.value); t.value = ''; toast('Thanks! Sent to your teacher.'); }
+    catch (err) { fail(err); } finally { e.target.disabled = false; }
   };
+  if (highlightText) highlightInLesson(highlightText);
+  icons();
 }
 
+/** Scroll to the part of the lesson that best matches a quiz explanation. */
+function highlightInLesson(text) {
+  const words = new Set(String(text).toLowerCase().match(/[a-z][a-z0-9]{3,}/g) || []);
+  let best = null, bestScore = 0;
+  document.querySelectorAll('#lessonBody p, #lessonBody li, #lessonBody td, #lessonBody h2, #lessonBody h3').forEach(el => {
+    const w = String(el.textContent).toLowerCase().match(/[a-z][a-z0-9]{3,}/g) || [];
+    const sc = w.filter(x => words.has(x)).length / Math.sqrt(w.length + 4);
+    if (sc > bestScore) { bestScore = sc; best = el; }
+  });
+  if (best) { best.classList.add('hl'); best.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => best.classList.remove('hl'), 4000); }
+}
+
+// ---------- quiz (instant feedback per question) ----------
+let quizMode = null;  // 'take' | 'review'
 function renderQuiz() {
-  const pane = document.getElementById('pane');
-  const r = quizResult;
-  const byId = r ? Object.fromEntries(r.results.map(x => [x.id, x])) : {};
-  pane.innerHTML = `
-    ${unit.score !== null && !r ? `<div class="banner ${unit.score >= unit.passPercent ? 'ok' : 'todo'}">Your last score: ${unit.score}% (you need ${unit.passPercent}% to move on)</div>` : ''}
-    ${r ? `<div class="banner ${r.passed ? 'ok' : 'todo'}">You scored ${r.score}%. ${r.passed ? 'Nice work — quiz passed.' : `You need ${unit.passPercent}% to move forward. Read the explanations, then try again.`}</div>` : ''}
-    <form id="quiz">${unit.questions.map((q, i) => {
-      const res = byId[q.id];
-      return `<div class="q"><div class="text">${i + 1}. ${esc(q.text)}</div>
-        ${['A', 'B', 'C', 'D'].filter(k => q.options[k] !== '' && q.options[k] !== null).map(k => {
-          let cls = '';
-          if (res) cls = k === res.correct ? 'right' : (k === res.selected ? 'wrong' : '');
-          return `<label class="${cls}"><input type="radio" name="${q.id}" value="${k}" ${res ? 'disabled' : ''} ${res && res.selected === k ? 'checked' : ''}> ${k}. ${esc(q.options[k])}</label>`;
-        }).join('')}
-        ${res && !res.isCorrect && res.explanation ? `<div class="exp">${esc(res.explanation)}</div>` : ''}
-      </div>`;
-    }).join('')}</form>
-    <p>${r ? '<button class="btn" id="retake">Retake quiz</button>' : '<button class="btn" id="submitQuiz">Submit answers</button>'}</p>`;
-  if (r) { document.getElementById('retake').onclick = () => { quizResult = null; quizStart = {}; renderQuiz(); }; return; }
-  const t0 = Date.now();
-  pane.querySelectorAll('input[type=radio]').forEach(inp => inp.onchange = () => { if (!quizStart[inp.name]) quizStart[inp.name] = Math.round((Date.now() - t0) / 1000); });
-  document.getElementById('submitQuiz').onclick = async () => {
-    const answers = {};
-    new FormData(document.getElementById('quiz')).forEach((v, k) => answers[k] = v);
-    const missing = unit.questions.length - Object.keys(answers).length;
-    if (missing && !confirm(`${missing} question(s) unanswered. Submit anyway?`)) return;
-    const btn = document.getElementById('submitQuiz'); btn.disabled = true; btn.textContent = 'Marking…';
+  const u = unit, q = u.quiz, pane = document.getElementById('pane'), total = u.questions.length;
+  const inProg = Object.keys(q.inProgress).length;
+  if (!quizMode) quizMode = (q.completed && !inProg) ? 'review' : 'take';
+  if (quizMode === 'review') {
+    const passed = q.lastScore >= u.passPercent;
+    pane.innerHTML = `<div class="card result">${ring(q.lastScore, passed ? '#1f9d55' : '#f39c1f')}
+      <h2>${passed ? 'Quiz passed!' : 'Almost there'}</h2>
+      <p>${passed ? `You scored ${q.lastScore}%. ` : `You need ${u.passPercent}% to move on. Read the explanations, then try again. `}Best score: ${q.bestScore}% · ${q.completed} attempt${q.completed > 1 ? 's' : ''}</p>
+      <button class="btn" id="retake">${I('rotate-ccw')} ${passed ? 'Retake quiz' : 'Try again'}</button></div>
+      ${Object.keys(q.lastAnswers).length ? `<h3>Your last answers</h3>` + questionsHtml(q.lastAnswers, true) : ''}`;
+    document.getElementById('retake').onclick = () => { quizMode = 'take'; unit.quiz.inProgress = {}; renderQuiz(); };
+    wireExplain(); icons(); return;
+  }
+  const right = Object.values(q.inProgress).filter(r => r.isCorrect).length;
+  pane.innerHTML = `<div class="card"><div class="qhead"><span class="pill wait">${I('list-checks')} ${inProg} / ${total} answered</span>
+      <div class="bar"><span style="width:${Math.round(100 * inProg / total)}%"></span></div><span class="pill ok">${I('check')} ${right} correct</span></div>
+    <p class="muted" style="margin:0">Pick an answer to see right away if you got it. You need ${u.passPercent}% to move on.</p></div>
+    ${questionsHtml(q.inProgress, false)}<div id="qdone"></div>`;
+  const started = Date.now(), seen = {};
+  pane.querySelectorAll('.opt:not([disabled])').forEach(b => b.onclick = async () => {
+    const qid = b.dataset.q, box = b.closest('.q');
+    box.querySelectorAll('.opt').forEach(o => { o.disabled = true; o.classList.add('busy'); });
     try {
-      quizResult = await call('submitQuiz', unit.id, answers, quizStart);
-      unit.score = quizResult.score;
-      renderQuiz(); window.scrollTo(0, 0);
-    } catch (e) { btn.disabled = false; btn.textContent = 'Submit answers'; fail(e); }
-  };
+      const r = await call('answerQuestion', unit.id, qid, b.dataset.l, Math.round((Date.now() - (seen[qid] || started)) / 1000));
+      unit.quiz.inProgress[qid] = r.result;
+      if (r.completed) {
+        unit.quiz.completed = r.completed.attempt; unit.quiz.lastScore = r.completed.score;
+        unit.quiz.bestScore = Math.max(unit.quiz.bestScore || 0, r.completed.score);
+        unit.quiz.lastAnswers = unit.quiz.inProgress;
+        if (r.completed.passed) { unit.state.quizDone = true; celebrate(); toast(`Quiz passed with ${r.completed.score}%!`); }
+        quizMode = 'review'; renderUnit(); reloadUnit(); return;
+      }
+      const y = window.scrollY; renderQuiz(); window.scrollTo(0, y);
+      if (r.result.isCorrect) toast(['Nice!', 'Correct!', 'You got it!', 'Great job!'][Math.floor(Math.random() * 4)]);
+    } catch (e) { box.querySelectorAll('.opt').forEach(o => { o.disabled = false; o.classList.remove('busy'); }); fail(e); }
+  });
+  wireExplain(); icons();
 }
 
-function codeBanner(c) {
+function questionsHtml(answers, review) {
+  return unit.questions.map((qq, i) => {
+    const r = answers[qq.id];
+    return `<div class="q ${r ? (r.isCorrect ? 'right' : 'wrong') : ''}"><div class="text"><span class="qn">${i + 1}.</span><span>${esc(qq.text)}</span></div>
+      ${['A', 'B', 'C', 'D'].filter(k => qq.options[k] !== '' && qq.options[k] != null).map(k => {
+        let cls = '';
+        if (r) cls = k === r.correct ? 'correct' : (k === r.selected ? 'chosen-wrong' : '');
+        return `<button class="opt ${cls}" data-q="${esc(qq.id)}" data-l="${k}" ${r || review ? 'disabled' : ''}><span class="L">${k}</span><span>${esc(qq.options[k])}</span></button>`;
+      }).join('')}
+      ${r ? `<div class="exp">${I(r.isCorrect ? 'check-circle-2' : 'lightbulb')}<span>${r.isCorrect ? '<b>Correct.</b> ' : '<b>Not quite.</b> '}${esc(r.explanation || '')}</span>
+        <span class="lk" data-x="${esc(qq.text + ' ' + (r.explanation || ''))}">${I('book-open')} Review in lesson</span></div>` : ''}</div>`;
+  }).join('');
+}
+function wireExplain() {
+  document.querySelectorAll('.exp .lk').forEach(l => l.onclick = () => {
+    tab = 'learn'; renderUnit(); setTimeout(() => highlightInLesson(l.dataset.x), 50);
+  });
+}
+async function refreshState() { try { dash = await call('getDashboard'); } catch (e) {} }
+
+// ---------- code check ----------
+function codeStatus(c) {
+  if (!c) return '';
   const tries = `${c.tries} ${c.tries == 1 ? 'try' : 'tries'}`;
-  if (c.decision === 'Approved') return `<div class="banner ok">✅ Approved by your teacher · ${tries}</div>`;
-  if (c.decision === 'Rejected') return `<div class="banner todo">📝 Your teacher asked for more work · ${tries}</div>`;
-  if (c.decision === 'Pending') return `<div class="banner wait">⏳ Waiting for your teacher to review · ${tries}</div>`;
-  if (c.verified) return `<div class="banner ok">✅ Looks complete · ${tries}</div>`;
-  return `<div class="banner todo">📝 More work needed · ${tries}</div>`;
+  const s = c.decision === 'Approved' ? ['ok', 'badge-check', 'Approved by your teacher', tries]
+    : c.decision === 'Rejected' ? ['todo', 'pencil', 'Your teacher asked for a little more work', tries]
+    : c.decision === 'Pending' ? ['wait', 'hourglass', 'Waiting for your teacher to review', tries]
+    : c.verified ? ['ok', 'check-circle-2', 'Looks complete. Nice work!', tries]
+    : ['todo', 'wrench', 'More work needed', tries + ' · read the hints below and try again'];
+  return `<div class="status ${s[0]}"><div class="ic">${I(s[1])}</div><div><b>${s[2]}</b><small>${s[3]}</small></div></div>`;
 }
-
 function renderCode() {
-  const c = unit.code;
-  const pane = document.getElementById('pane');
+  const c = unit.code, pane = document.getElementById('pane');
   const intro = unit.aiAllowed
     ? 'Paste your complete sketch. Only your code is sent to the AI checker (Google Gemini). Comments are removed first, so your name never leaves the school.'
     : 'Paste your complete sketch. Your teacher will review it and unlock the next activity.';
-  pane.innerHTML = `
-    <p class="muted">${intro}</p>
-    ${c ? codeBanner(c) : ''}
-    ${c && c.note ? `<div class="note"><strong>Note from your teacher:</strong> ${esc(c.note)}</div>` : ''}
-    <textarea id="code" spellcheck="false" placeholder="void setup() {&#10;  ...&#10;}">${esc(c ? c.code : '')}</textarea>
+  pane.innerHTML = `<div class="card">${codeStatus(c)}
+    ${c && c.note ? `<div class="note"><b>${I('message-circle')} Note from your teacher:</b> ${esc(c.note)}</div>` : ''}
+    <p class="muted" style="margin-top:0">${intro}</p>
+    <textarea class="code" id="code" spellcheck="false" placeholder="void setup() {&#10;  &#10;}&#10;&#10;void loop() {&#10;  &#10;}">${esc(c ? c.code : '')}</textarea>
     <label class="confirm"><input type="checkbox" id="ran"> My sketch compiled and ran on my board</label>
-    <p><button class="btn" id="check">${unit.aiAllowed ? 'Check my code' : 'Send to my teacher'}</button></p>
-    ${c && c.feedback ? `<div class="ai-box"><p class="ai-label">🤖 AI-generated guidance. Your teacher can review and change this result.</p><div class="feedback">${md(c.feedback)}</div></div>` : ''}`;
+    <button class="btn" id="check">${I(unit.aiAllowed ? 'sparkles' : 'send')} ${unit.aiAllowed ? 'Check my code' : 'Send to my teacher'}</button>
+    ${c && c.feedback ? `<div class="ai-box"><p class="ai-label">${I('bot')} AI-generated guidance · your teacher can review and change this result</p><div class="lesson" style="font-size:15px">${md(c.feedback)}</div></div>` : ''}
+    </div>
+    ${unit.history && unit.history.length > 1 ? `<h3>${I('history')} Earlier attempts</h3>` + unit.history.slice(1).map(h => `<details class="hist"><summary>Attempt ${h.n} · ${esc(h.result || '')} · ${esc(String(h.at).slice(0, 16).replace('T', ' '))}</summary><pre>${esc(h.code)}</pre>${h.feedback ? `<div class="lesson" style="font-size:14px">${md(h.feedback)}</div>` : ''}</details>`).join('') : ''}`;
   const ta = document.getElementById('code');
   ta.onkeydown = e => { if (e.key === 'Tab') { e.preventDefault(); const s = ta.selectionStart; ta.setRangeText('  ', s, ta.selectionEnd, 'end'); } };
   document.getElementById('check').onclick = async () => {
-    if (!document.getElementById('ran').checked) { fail(new Error('Tick the box to confirm your sketch compiled and ran on your board.')); return; }
+    if (!document.getElementById('ran').checked) return fail(new Error('Tick the box to confirm your sketch compiled and ran on your board.'));
     const btn = document.getElementById('check'); btn.disabled = true;
-    btn.textContent = unit.aiAllowed ? 'Checking… (about 10–20 seconds)' : 'Sending…';
+    btn.innerHTML = `<span class="spin"></span> ${unit.aiAllowed ? 'Checking your code…' : 'Sending…'}`;
     try {
+      const was = unit.state.codeDone;
       unit.code = await call('submitCode', unit.id, ta.value, true);
-      renderCode();
-    } catch (e) { btn.disabled = false; btn.textContent = unit.aiAllowed ? 'Check my code' : 'Send to my teacher'; fail(e); }
+      unit.history = [{ n: unit.code.tries, at: new Date().toISOString(), code: ta.value, result: unit.code.aiResult, feedback: unit.code.feedback }].concat(unit.history || []);
+      if (unit.code.verified && !was) { unit.state.codeDone = true; celebrate(); toast('Code verified!'); }
+      renderUnit(); reloadUnit();
+    } catch (e) { btn.disabled = false; btn.innerHTML = `${I('sparkles')} Try again`; icons(); fail(e); }
   };
+  icons();
 }
 
 loadDashboard();
 </script>
+<?!= include_('ExamView'); ?>
 <?!= include_('AdminView'); ?>
 </body>
 </html>
