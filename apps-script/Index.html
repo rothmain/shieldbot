@@ -275,7 +275,7 @@ function brand() {
   const pb = document.getElementById('pvBtn');
   if (dash.role !== 'student') { pb.style.display = ''; pb.onclick = () => setPreview(true); }
   document.getElementById('pvbar').classList.toggle('on', !!dash.preview);
-  document.body.classList.toggle('protect', dash.role === 'student');
+  document.body.classList.add('protect');   // lesson code can't be copied by anyone, so the teacher view matches the student view
   document.getElementById('home').onclick = () => go({ name: 'home' });
   document.getElementById('foot').innerHTML = [dash.disclosure, dash.credit].filter(Boolean).map(esc).join('<br>');
 }
