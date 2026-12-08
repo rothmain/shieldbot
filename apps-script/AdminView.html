@@ -421,6 +421,10 @@ function aAi() {
       <option value="vertex" ${s.AI_PROVIDER === 'vertex' ? 'selected' : ''}>Vertex AI (board Google Cloud project)</option>
       <option value="gemini_api" ${s.AI_PROVIDER !== 'vertex' ? 'selected' : ''}>Gemini API key</option></select></div>
     ${f('GEMINI_MODEL', 'Model')}
+    <div class="row"><label style="width:190px">AI thinking</label><select data-k="AI_THINKING">
+      ${[['minimal', 'Minimal (fastest)'], ['low', 'Low (fast, recommended)'], ['medium', 'Medium'], ['high', 'High (slowest)'], ['default', 'Model default']]
+        .map(([v, l]) => `<option value="${v}" ${String(s.AI_THINKING || 'low') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <span class="muted">How long the AI reasons before answering. Lower is much faster; hints for a lesson sketch rarely need more than Low.</span></div>
     ${f('VERTEX_PROJECT', 'Vertex project ID', 'Vertex only')}
     ${f('VERTEX_LOCATION', 'Vertex region', 'northamerica-northeast1 keeps data in Canada')}
     <div class="row"><label style="width:190px">Gemini API key</label><input type="password" id="apiKey" placeholder="${s.apiKeySet ? 'A key is saved (hidden)' : 'Not set'}" style="flex:1;min-width:240px">
@@ -458,8 +462,9 @@ function aAi() {
   const ck = document.getElementById('clrKey');
   if (ck) ck.onclick = async e => { if (!confirm('Remove the saved API key?')) return; A.data.settings = await act(e.target, 'adminClearApiKey'); aAi(); };
   document.getElementById('tAi').onclick = async e => {
-    const o = document.getElementById('tOut'); o.innerHTML = '<p class="muted">Testing… (10–20 seconds)</p>';
-    try { const r = await act(e.target, 'adminTestAi'); o.innerHTML = `<p><strong>${esc(r.result)}</strong> <span class="muted">(test using ${esc(r.unit)} with a deliberate mistake)</span></p><div class="ai-box">${md(r.feedback)}</div>`; }
+    const o = document.getElementById('tOut'); o.innerHTML = '<p class="muted">Testing… (save settings first if you changed them)</p>';
+    try { const r = await act(e.target, 'adminTestAi'); o.innerHTML = `<p><strong>${esc(r.result)}</strong> <span class="muted">(test using ${esc(r.unit)} with a deliberate mistake)</span></p>
+      <p class="muted">The AI took <b>${esc(r.seconds)} seconds</b> · model ${esc(r.model)} · thinking ${esc(r.thinking)}</p><div class="ai-box">${md(r.feedback)}</div>`; }
     catch (err) { o.innerHTML = `<p class="err">${esc(err.message || err)}</p>`; }
   };
   document.getElementById('recP').onclick = async e => { A.data.prompts = await act(e.target, 'adminUseRecommendedPrompt'); aAi(); };

@@ -433,7 +433,7 @@ function adminDeleteTool(id) {
 }
 
 // ---------- AI settings (admin) ----------
-const EDITABLE_SETTINGS = ['AI_CODE_CHECK', 'PASS_PERCENT', 'CODE_COOLDOWN_SECONDS', 'AI_PROVIDER', 'GEMINI_MODEL', 'VERTEX_PROJECT',
+const EDITABLE_SETTINGS = ['AI_CODE_CHECK', 'AI_THINKING', 'PASS_PERCENT', 'CODE_COOLDOWN_SECONDS', 'AI_PROVIDER', 'GEMINI_MODEL', 'VERTEX_PROJECT',
                            'VERTEX_LOCATION', 'AI_DISCLOSURE', 'CREDIT', 'IMAGES_FOLDER_ID',
                            'COURSE_TITLE', 'COURSE_TAGLINE', 'LOGO_FILE_ID'];
 
@@ -488,7 +488,7 @@ function adminTestAi() {
   const ref = extractCodeBlocks_(String(unit['Content (Markdown)']));
   const broken = ref[0].replace(/Serial\.begin/, 'serial.begin');
   const r = evaluateCode_(stripComments_(broken), ref.join('\n\n---\n\n'), unit['Title'], true);
-  return { unit: unit['Title'], result: AI_RESULT[r.status], feedback: r.feedback };
+  return { unit: unit['Title'], result: AI_RESULT[r.status], feedback: r.feedback, seconds: r.seconds, model: cfg('GEMINI_MODEL'), thinking: cfg('AI_THINKING') };
 }
 
 // ---------- staff (admin) ----------
